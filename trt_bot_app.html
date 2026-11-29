@@ -205,6 +205,7 @@
                 <th class="py-2.5 px-3">Entry Price</th>
                 <th class="py-2.5 px-3">Mark Price</th>
                 <th class="py-2.5 px-3">Stop Loss (SL)</th>
+                <th class="py-2.5 px-3">Take Profit (TP)</th>
                 <th class="py-2.5 px-3">Unrealized PnL (USDT)</th>
                 <th class="py-2.5 px-3">Liquidation</th>
                 <th class="py-2.5 px-3">Protection Status</th>
@@ -329,6 +330,7 @@
                 <th class="py-2 px-3">Side</th>
                 <th class="py-2 px-3">Quantity</th>
                 <th class="py-2 px-3">Fill Price</th>
+                <th class="py-2 px-3">Outcome / TP / SL</th>
                 <th class="py-2 px-3">Realized PnL</th>
                 <th class="py-2 px-3">Commission Fee</th>
               </tr>
@@ -597,7 +599,7 @@
       if (!data.open_positions || data.open_positions.length === 0) {
         posTbody.innerHTML = `
           <tr>
-            <td colspan="9" class="py-6 text-center">
+            <td colspan="10" class="py-6 text-center">
               <div class="flex flex-col items-center justify-center space-y-1">
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 mr-2"></span>
@@ -667,6 +669,37 @@
             protectionBadge = `<span class="badge bg-slate-800 text-slate-400">Protected</span>`;
           }
 
+          const fmtP = (val) => val >= 10 ? val.toFixed(2) : (val >= 1 ? val.toFixed(4) : val.toFixed(5));
+          let tpDisplay = "";
+          if (p.tp1Price) {
+            const tp1Str = fmtP(p.tp1Price);
+            const tp1PctStr = p.tp1Pct ? `+${p.tp1Pct}%` : "";
+            const tp1LeftStr = p.tp1DistPct !== null && p.tp1DistPct !== undefined ? `(${p.tp1DistPct > 0 ? '+' : ''}${p.tp1DistPct}% left)` : "";
+            tpDisplay += `
+              <div class="flex items-center gap-1">
+                <span class="text-[10px] font-bold px-1 rounded bg-emerald-500/20 text-emerald-300">TP1</span>
+                <span class="text-emerald-400 font-bold font-mono">$${tp1Str}</span>
+                <span class="text-[10px] text-emerald-300/80">${tp1PctStr}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 font-mono mt-0.5">50% Limit · ${tp1LeftStr}</div>
+            `;
+            if (p.tp2Price) {
+              const tp2Str = fmtP(p.tp2Price);
+              const tp2PctStr = p.tp2Pct ? `+${p.tp2Pct}%` : "";
+              tpDisplay += `
+                <div class="flex items-center gap-1 mt-1 pt-1 border-t border-slate-800/80">
+                  <span class="text-[10px] font-bold px-1 rounded bg-cyan-500/20 text-cyan-300">TP2</span>
+                  <span class="text-cyan-300 font-semibold font-mono">$${tp2Str}</span>
+                  <span class="text-[10px] text-cyan-300/80">${tp2PctStr}</span>
+                </div>
+              `;
+            }
+          } else if (p.isProfitSl || p.isBreakeven) {
+            tpDisplay = `<span class="badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">TP1 Hit · Trailing Profit</span>`;
+          } else {
+            tpDisplay = `<span class="text-slate-500 text-[11px]">No TP Order</span>`;
+          }
+
           const tr = document.createElement("tr");
           tr.className = "hover:bg-slate-800/40 transition";
           tr.innerHTML = `
@@ -686,6 +719,9 @@
                 ${slSubtext}
               </div>
             </td>
+            <td class="py-3 px-3">
+              <div class="flex flex-col">${tpDisplay}</div>
+            </td>
             <td class="py-3 px-3 font-bold ${pnlColor}">
               <div>${isWin ? "+" : ""}$${p.unrealizedPnl.toFixed(2)}</div>
               <div class="text-[11px] font-mono mt-0.5 font-bold ${pnlColor}">
@@ -703,10 +739,31 @@
       const tradeTbody = document.getElementById("live-trades-tbody");
       tradeTbody.innerHTML = "";
       if (data.recent_trades) {
+        const fmtTradeP = (val) => val >= 10 ? val.toFixed(2) : (val >= 1 ? val.toFixed(4) : val.toFixed(5));
         data.recent_trades.forEach(t => {
           const isProfit = t.realizedPnl > 0;
           const isLoss = t.realizedPnl < 0;
           const pnlColor = isProfit ? "text-emerald-400 font-bold" : (isLoss ? "text-rose-400 font-bold" : "text-slate-400");
+
+          let outcomeBadge = "";
+          const oType = t.outcomeType || (t.realizedPnl === 0 ? "ENTRY" : (isProfit ? "TP_HIT" : "LOSS_SL"));
+          const oLabel = t.outcome || (t.realizedPnl === 0 ? "ENTRY" : (isProfit ? "TP HIT" : "LOSS (SL)"));
+          const oDetail = t.outcomeDetail || "";
+
+          if (oType === "TP_HIT") {
+            outcomeBadge = `<span class="badge bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">🎯 ${oLabel}</span>`;
+          } else if (oType === "PROFIT_SL") {
+            outcomeBadge = `<span class="badge bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">🛡️ ${oLabel}</span>`;
+          } else if (oType === "BREAKEVEN") {
+            outcomeBadge = `<span class="badge bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">⚖️ ${oLabel}</span>`;
+          } else if (oType === "LOSS_SL") {
+            outcomeBadge = `<span class="badge bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold">🛑 ${oLabel}</span>`;
+          } else {
+            outcomeBadge = `<span class="badge bg-slate-800 text-slate-300 border border-slate-700">📥 ${oLabel}</span>`;
+          }
+
+          const entrySub = t.entryPrice ? `<div class="text-[10px] text-slate-400 mt-0.5">Entry: $${fmtTradeP(t.entryPrice)}</div>` : "";
+
           const tr = document.createElement("tr");
           tr.className = "hover:bg-slate-800/40 transition";
           tr.innerHTML = `
@@ -715,7 +772,16 @@
             <td class="py-2 px-3 font-bold text-white">${t.symbol}</td>
             <td class="py-2 px-3"><span class="badge ${t.side.includes('BUY') ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">${t.side}</span></td>
             <td class="py-2 px-3">${t.qty}</td>
-            <td class="py-2 px-3 font-semibold">$${t.price.toFixed(2)}</td>
+            <td class="py-2 px-3 font-semibold">
+              <div>$${fmtTradeP(t.price)}</div>
+              ${entrySub}
+            </td>
+            <td class="py-2 px-3">
+              <div class="flex flex-col items-start gap-0.5">
+                ${outcomeBadge}
+                ${oDetail ? `<span class="text-[10px] text-slate-400">${oDetail}</span>` : ""}
+              </div>
+            </td>
             <td class="py-2 px-3 ${pnlColor}">${t.realizedPnl !== 0 ? (isProfit ? "+" : "") + "$" + t.realizedPnl.toFixed(2) : "— (Entry)"}</td>
             <td class="py-2 px-3 text-rose-400/80">-$${t.fee.toFixed(2)}</td>
           `;

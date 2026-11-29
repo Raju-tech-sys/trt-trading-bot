@@ -740,6 +740,36 @@ def fetch_live_binance_state() -> dict:
                 upnl = float(p.get("unRealizedProfit", 0))
                 roe_pct = round((upnl / position_initial_margin) * 100.0, 2) if position_initial_margin > 0 else 0.0
 
+                # Extract Live Take Profit (TP) Orders
+                tp_prices = []
+                close_side = "SELL" if side == "LONG" else "BUY"
+                for o in orders_res:
+                    if o.get("symbol") == sym and o.get("side") == close_side:
+                        otype = o.get("type", "")
+                        is_reduce = o.get("reduceOnly") in (True, "true", "True")
+                        if otype in ["TAKE_PROFIT", "TAKE_PROFIT_MARKET"] or (otype == "LIMIT" and is_reduce):
+                            p_val = float(o.get("price") or o.get("stopPrice") or 0)
+                            if p_val > 0 and ((side == "LONG" and p_val > entry) or (side == "SHORT" and p_val < entry)):
+                                tp_prices.append(p_val)
+                for o in algo_res:
+                    if o.get("symbol") == sym and o.get("orderType") in ["TAKE_PROFIT", "TAKE_PROFIT_MARKET"]:
+                        p_val = float(o.get("triggerPrice") or o.get("price") or 0)
+                        if p_val > 0 and ((side == "LONG" and p_val > entry) or (side == "SHORT" and p_val < entry)):
+                            tp_prices.append(p_val)
+
+                tp_prices = sorted(set(tp_prices), reverse=(side == "SHORT"))
+                tp1_price = tp_prices[0] if len(tp_prices) >= 1 else None
+                tp2_price = tp_prices[1] if len(tp_prices) >= 2 else None
+                tp2_estimated = False
+                if tp1_price and tp2_price is None and entry > 0:
+                    sl_dist_est = abs(tp1_price - entry) / 1.8
+                    tp2_price = round(entry + (3.5 * sl_dist_est) if side == "LONG" else entry - (3.5 * sl_dist_est), 6)
+                    tp2_estimated = True
+
+                tp1_pct = round((abs(tp1_price - entry) / entry) * 100.0, 2) if (tp1_price and entry > 0) else None
+                tp2_pct = round((abs(tp2_price - entry) / entry) * 100.0, 2) if (tp2_price and entry > 0) else None
+                tp1_dist_pct = round(((tp1_price - mark) / mark) * 100.0, 2) if (tp1_price and mark > 0) else None
+
                 active_pos.append({
                     "symbol": sym,
                     "side": side,
@@ -748,6 +778,12 @@ def fetch_live_binance_state() -> dict:
                     "markPrice": mark,
                     "slPrice": sl_price,
                     "slDistPct": dist_pct,
+                    "tp1Price": tp1_price,
+                    "tp2Price": tp2_price,
+                    "tp2Estimated": tp2_estimated,
+                    "tp1Pct": tp1_pct,
+                    "tp2Pct": tp2_pct,
+                    "tp1DistPct": tp1_dist_pct,
                     "isBreakeven": is_be,
                     "isProfitSl": is_profit_sl,
                     "lockedProfitPct": locked_profit_pct,
@@ -759,22 +795,87 @@ def fetch_live_binance_state() -> dict:
                     "marginType": margin_type
                 })
 
-        # 3. User Trades (Recent Fills - Accurate Last 7 Days)
+        # 3. User Trades (Recent Fills - Accurate Last 7 Days with Entry/TP/BE/SL Classification)
         seven_days_ago = int((time.time() - 7 * 86400) * 1000)
         trades_res = SESSION.get(f"{BASE_URL}/fapi/v1/userTrades?" + sign({"startTime": seven_days_ago, "limit": 100}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
         clean_trades = []
         if isinstance(trades_res, list):
-            for t in reversed(trades_res[-25:]):
-                clean_trades.append({
+            entry_tracker = {}
+            enriched = []
+            for t in trades_res:
+                sym = t.get("symbol", "")
+                side = t.get("side", "")
+                qty = float(t.get("qty", 0))
+                price = float(t.get("price", 0))
+                rpnl = float(t.get("realizedPnl", 0))
+                fee = float(t.get("commission", 0))
+                is_maker = bool(t.get("maker", False))
+
+                entry_price = None
+                move_pct = None
+                if rpnl == 0:
+                    prev = entry_tracker.get(sym)
+                    if prev and prev["side"] == side and (prev["qty"] + qty) > 0:
+                        avg_p = ((prev["price"] * prev["qty"]) + (price * qty)) / (prev["qty"] + qty)
+                        entry_tracker[sym] = {"price": avg_p, "qty": prev["qty"] + qty, "side": side}
+                    else:
+                        entry_tracker[sym] = {"price": price, "qty": qty, "side": side}
+                    outcome = "ENTRY"
+                    outcome_type = "ENTRY"
+                    outcome_detail = "Position Opened"
+                else:
+                    ent = entry_tracker.get(sym)
+                    if ent and ent["price"] > 0:
+                        entry_price = ent["price"]
+                        if side == "SELL":
+                            move_pct = round(((price - entry_price) / entry_price) * 100.0, 2)
+                        else:
+                            move_pct = round(((entry_price - price) / entry_price) * 100.0, 2)
+
+                    if rpnl < 0:
+                        if move_pct is not None and abs(move_pct) <= 0.15:
+                            outcome = "BREAKEVEN"
+                            outcome_type = "BREAKEVEN"
+                            outcome_detail = f"Closed near Entry ({move_pct:+.2f}%)"
+                        else:
+                            outcome = "LOSS (SL)"
+                            outcome_type = "LOSS_SL"
+                            outcome_detail = f"SL Hit ({move_pct:+.2f}%)" if move_pct is not None else "Closed at Loss"
+                    else:
+                        if move_pct is not None and abs(move_pct) <= 0.20:
+                            outcome = "BREAKEVEN+"
+                            outcome_type = "BREAKEVEN"
+                            outcome_detail = f"Before-Entry / BE+ ({move_pct:+.2f}%)"
+                        elif is_maker:
+                            outcome = "TP HIT"
+                            outcome_type = "TP_HIT"
+                            outcome_detail = f"Limit TP Hit ({move_pct:+.2f}%)" if move_pct is not None else "Limit TP Hit"
+                        elif move_pct is not None and move_pct >= 2.0:
+                            outcome = "TP / PROFIT"
+                            outcome_type = "TP_HIT"
+                            outcome_detail = f"Profit Target ({move_pct:+.2f}%)"
+                        else:
+                            outcome = "PROFIT SL"
+                            outcome_type = "PROFIT_SL"
+                            outcome_detail = f"Trailing SL Profit ({move_pct:+.2f}%)" if move_pct is not None else "Trailing SL Profit"
+
+                enriched.append({
                     "id": t.get("id"),
                     "time": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t.get("time", 0) / 1000)),
-                    "symbol": t.get("symbol"),
-                    "side": t.get("side"),
-                    "qty": float(t.get("qty", 0)),
-                    "price": float(t.get("price", 0)),
-                    "realizedPnl": float(t.get("realizedPnl", 0)),
-                    "fee": float(t.get("commission", 0))
+                    "symbol": sym,
+                    "side": side,
+                    "qty": qty,
+                    "price": price,
+                    "entryPrice": round(entry_price, 6) if entry_price else None,
+                    "movePct": move_pct,
+                    "realizedPnl": rpnl,
+                    "fee": fee,
+                    "isMaker": is_maker,
+                    "outcome": outcome,
+                    "outcomeType": outcome_type,
+                    "outcomeDetail": outcome_detail
                 })
+            clean_trades = list(reversed(enriched[-25:]))
 
         # 3b. Realized PnL & Win/Loss Statistics from Binance Income
         inc_pnl = SESSION.get(f"{BASE_URL}/fapi/v1/income?" + sign({"incomeType": "REALIZED_PNL", "limit": 100}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
