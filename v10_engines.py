@@ -355,17 +355,18 @@ class InstitutionalBreakoutEngine:
         }
 
     def _analyze_symbol(self, symbol: str, regime: RegimeAssessment) -> Tuple[Optional[CandidateSignal], Optional[Dict]]:
-        df_4h = self.client.fetch_klines(symbol, "4h", limit=40, cache_ttl=45.0)
+        df_15m = self.client.fetch_klines(symbol, "15m", limit=40, cache_ttl=30.0)
         df_1h = self.client.fetch_klines(symbol, "1h", limit=35, cache_ttl=30.0)
-        if df_4h.empty or df_1h.empty or len(df_4h) < 20 or len(df_1h) < 22:
+        if df_15m.empty or df_1h.empty or len(df_15m) < 22 or len(df_1h) < 22:
             return None, None
 
-        # 4H Box over 12-20 completed candles before the latest completed candle
-        box_df = df_4h.iloc[-17:-1]
-        curr_4h = df_4h.iloc[-1]
+        # 4H Squeeze Box: 16 completed 15m candles (4 hours of consolidation) before latest completed 15m candle
+        box_df = df_15m.iloc[-17:-1]
+        curr_4h = df_15m.iloc[-1]
         box_high = float(box_df["high"].max())
         box_low = float(box_df["low"].min())
-        box_pct = ((box_high - box_low) / box_low * 100.0) if box_low > 0 else 99.0
+        mid_box = (box_high + box_low) / 2.0
+        box_pct = ((box_high - box_low) / mid_box * 100.0) if mid_box > 0 else 99.0
 
         close = float(curr_4h["close"])
         open_p = float(curr_4h["open"])
@@ -373,7 +374,7 @@ class InstitutionalBreakoutEngine:
         low = float(curr_4h["low"])
         rng = high - low
         disp = (abs(close - open_p) / rng) if rng > 0 else 0.0
-        avg_vol = float(df_4h.iloc[-17:-1]["volume"].mean())
+        avg_vol = float(df_15m.iloc[-17:-1]["volume"].mean())
         vol_surge = float(curr_4h["volume"] / avg_vol) if avg_vol > 0 else 1.0
 
         upper_wick = (high - max(close, open_p)) / rng if rng > 0 else 1.0
@@ -388,7 +389,7 @@ class InstitutionalBreakoutEngine:
 
         # BBWidth compression check
         bbw_now = float(curr_4h["bb_width_pct"])
-        bbw_med = float(df_4h["bb_width_pct"].tail(20).median())
+        bbw_med = float(df_15m["bb_width_pct"].tail(20).median())
         compressed = (box_pct <= 3.8) and (bbw_now <= max(bbw_med * 1.15, 4.5))
 
         is_bullish_brk = (
