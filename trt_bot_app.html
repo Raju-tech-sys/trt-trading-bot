@@ -835,13 +835,13 @@
       // Render Actionable Breakouts Container
       const breakoutContainer = document.getElementById("actionable-breakout-container");
       const breakoutBadgeContainer = document.getElementById("breakout-mode-badge-container");
-      const isCapped = data.open_positions && data.open_positions.length >= 2;
+      const isCapped = data.open_positions && data.open_positions.length >= maxPos;
 
       if (breakoutBadgeContainer) {
         if (isCapped) {
-          breakoutBadgeContainer.innerHTML = `<span class="badge bg-amber-500/25 text-amber-300 border border-amber-500/50 font-bold animate-pulse">🔒 Auto-Cap (2/2 Active) — Manual Entry Ready</span>`;
+          breakoutBadgeContainer.innerHTML = `<span class="badge bg-amber-500/25 text-amber-300 border border-amber-500/50 font-bold animate-pulse">🔒 Auto-Cap (${posCount}/${maxPos} Active) — Manual Entry Ready</span>`;
         } else {
-          breakoutBadgeContainer.innerHTML = `<span class="badge bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold">🤖 Auto-Execution Enabled (Best 2 Selected)</span>`;
+          breakoutBadgeContainer.innerHTML = `<span class="badge bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold">🤖 V10 Auto-Trade + Manual Radar (${posCount}/${maxPos})</span>`;
         }
       }
 
@@ -850,8 +850,8 @@
         if (breakouts.length === 0) {
           breakoutContainer.innerHTML = `
             <div class="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400 space-y-1">
-              <div><span class="text-cyan-400 font-bold">⏳ Institutional Radar Active:</span> Currently tracking 146 Binance pairs.</div>
-              <div class="text-[11px] text-slate-500">Scanning for top tier setups. As soon as a setup qualifies, exact <strong class="text-slate-300">Entry, Safe SL, TP1, and TP2</strong> will appear here for ${isCapped ? '<strong class="text-amber-400 font-bold">Manual Trading</strong> (since auto 2/2 slots are active)' : '<strong class="text-emerald-400">Auto Execution</strong>'}.</div>
+              <div><span class="text-cyan-400 font-bold">⏳ Institutional Radar Active:</span> Currently tracking ${data.total_eligible_universe || 128}+ Binance pairs.</div>
+              <div class="text-[11px] text-slate-500">Scanning for A+ (85–100 · 0.75% risk) and A (75–84 · 0.50% risk) setups. Any qualifying setup not auto-executed will appear here for <strong class="text-amber-400">Manual Trading</strong>.</div>
             </div>
           `;
         } else {
@@ -862,7 +862,7 @@
             banner.innerHTML = `
               <div class="flex items-center gap-2">
                 <span class="text-sm">⚡</span>
-                <span><strong>Auto-Trade Capacity Full (2/2 Active):</strong> Bot is currently running 2 positions. Below are the highest-rated institutional setups for <strong>MANUAL TRADING</strong> so you don't miss profitable moves!</span>
+                <span><strong>Auto-Trade Capacity Full (${posCount}/${maxPos} Active):</strong> Below are the highest-rated V10 setups (85–100 A+ / 75–84 A) for <strong>MANUAL TRADING</strong>!</span>
               </div>
             `;
             breakoutContainer.appendChild(banner);

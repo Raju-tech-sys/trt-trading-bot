@@ -314,13 +314,13 @@ class InstitutionalBreakoutEngine:
 
         # Equal-merit candidate pool: Top Gainers + Top Losers + Top Liquid by Volume (no hardcoded coin favoritism)
         pool: List[str] = []
-        for g in gainers[:10]:
+        for g in gainers[:6]:
             if g["symbol"] not in pool:
                 pool.append(g["symbol"])
-        for l in losers[:10]:
+        for l in losers[:6]:
             if l["symbol"] not in pool:
                 pool.append(l["symbol"])
-        for item in liquid_by_vol[:25]:
+        for item in liquid_by_vol[:30]:
             if item["symbol"] not in pool:
                 pool.append(item["symbol"])
         pool = pool[:max_candidates]

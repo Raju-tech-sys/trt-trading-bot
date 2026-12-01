@@ -223,6 +223,7 @@ class ProTraderV10Bot:
                     "module": sig.module,
                     "quality_score": sig.quality_score,
                     "quality_grade": sig.quality_grade,
+                    "suggested_risk_pct": 0.75 if sig.quality_score >= 85 else (0.50 if sig.quality_score >= 75 else 0.0),
                     "score_components": sig.score_components,
                     "trigger_type": sig.trigger_type,
                     "current_price": sig.current_price,
@@ -239,7 +240,7 @@ class ProTraderV10Bot:
                     "htf_bias": sig.htf_bias,
                     "reason": sig.reason,
                     "status": "ACTIVE",
-                    "status_reason": "V10 Score Approved",
+                    "status_reason": getattr(sig, "manual_reason", None) or ("V10 Score Approved — Manual Entry Ready" if sig.quality_score >= 75 else "Watch Only (<75)"),
                     "is_invalid": False,
                     "action_mode": "MANUAL_READY",
                     "detected_timestamp": sig.detected_timestamp or now_ts,
@@ -320,6 +321,7 @@ class ProTraderV10Bot:
 
         # 4. Portfolio Risk Approval & Execution (Auto-trade perfect setups)
         executed_symbols = set()
+        blocked_reasons = {}
         if not cfg.get("kill_switch", False):
             for sig in approved:
                 allowed, reason, risk_pct = self.risk_mgr.can_open_trade(sig, open_pos, equity, regime)
@@ -328,18 +330,71 @@ class ProTraderV10Bot:
                     executed_symbols.add(sig.symbol)
                     open_pos = self.client.get_open_positions()
                 else:
+                    blocked_reasons[sig.symbol] = reason
                     self.audit.log_event("RISK_GATE_BLOCKED", {"symbol": sig.symbol, "score": sig.quality_score, "reason": reason})
         else:
             print("   [V10 KILL SWITCH ACTIVE] New entries halted.")
 
-        # Remaining non-executed setups + top Watch-Only runners go to Manual Trade Radar
-        manual_radar: List[CandidateSignal] = [s for s in approved if s.symbol not in executed_symbols and s.symbol not in open_symbols]
+        # Remaining non-executed A+/A setups + top Watch-Only / 4H Squeeze plans go to Manual Trade Radar
+        manual_radar: List[CandidateSignal] = []
+        for s in approved:
+            if s.symbol not in executed_symbols and s.symbol not in open_symbols:
+                risk_lbl = "0.75% Risk (A+)" if s.quality_score >= 85 else "0.50% Risk (A)"
+                why = blocked_reasons.get(s.symbol, "Manual Entry Ready")
+                s.manual_reason = f"{why} · Suggested {risk_lbl}"
+                manual_radar.append(s)
+
         if len(manual_radar) < 6:
             seen_manual = {s.symbol for s in manual_radar} | executed_symbols | open_symbols
             runners = sorted([c for c in all_candidates if c.symbol not in seen_manual], key=lambda x: x.quality_score, reverse=True)
             for r_sig in runners:
                 manual_radar.append(r_sig)
                 seen_manual.add(r_sig.symbol)
+                if len(manual_radar) >= 6:
+                    break
+
+        # Also add top 4H Squeeze breakout plans if radar still has < 6 items
+        if len(manual_radar) < 6:
+            seen_manual = {s.symbol for s in manual_radar} | executed_symbols | open_symbols
+            for sq in scan_res.get("squeezes", []):
+                sym = sq["symbol"]
+                if sym in seen_manual or sq.get("htf_bias") == "NEUTRAL":
+                    continue
+                _, price_prec = self.client.get_symbol_precision(sym)
+                is_long = sq["htf_bias"] == "BULLISH"
+                entry_p = round(sq["box_high"] * 1.001 if is_long else sq["box_low"] * 0.999, price_prec)
+                sl_p = round(entry_p * (0.988 if is_long else 1.012), price_prec)
+                sl_d = abs(entry_p - sl_p)
+                tp1_p = round(entry_p + (1.8 * sl_d) if is_long else entry_p - (1.8 * sl_d), price_prec)
+                tp2_p = round(entry_p + (3.5 * sl_d) if is_long else entry_p - (3.5 * sl_d), price_prec)
+                sq_score = min(84, max(75, int(86 - sq["box_pct"] * 2)))
+                sq_sig = CandidateSignal(
+                    signal_id=f"{sym}_{'LONG' if is_long else 'SHORT'}_SQ_PLAN",
+                    symbol=sym,
+                    direction="LONG" if is_long else "SHORT",
+                    engine="ENGINE_2_BREAKOUT",
+                    module="4H SQUEEZE BREAKOUT PLAN",
+                    entry_price=entry_p,
+                    current_price=round(sq["price"], price_prec),
+                    sl_price=sl_p,
+                    tp1_price=tp1_p,
+                    tp2_price=tp2_p,
+                    target_move_pct=round(abs(tp2_p - entry_p) / entry_p * 100.0, 2),
+                    sl_dist_pct=1.2,
+                    rr_ratio=3.5,
+                    quality_score=sq_score,
+                    quality_grade="A High Probability",
+                    trigger_type="BREAKOUT_PLAN",
+                    vol_surge=sq["vol_surge"],
+                    box_pct=sq["box_pct"],
+                    disp_pct=sq["disp_pct"],
+                    htf_bias=sq["htf_bias"],
+                    reason=f"4H Squeeze ({sq['box_pct']}%) Plan: 1H {sq['htf_bias']}. {'Buy-stop' if is_long else 'Sell-stop'} @ ${entry_p}",
+                    detected_timestamp=time.time(),
+                )
+                sq_sig.manual_reason = "4H Squeeze Trigger Plan · Suggested 0.50% Risk (A)"
+                manual_radar.append(sq_sig)
+                seen_manual.add(sym)
                 if len(manual_radar) >= 6:
                     break
 
