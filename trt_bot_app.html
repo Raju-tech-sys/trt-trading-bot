@@ -322,6 +322,40 @@
         </div>
       </div>
 
+      <!-- EARLY ACCUMULATION + PRE-BREAKOUT DETECTION SYSTEM (V2) -->
+      <div class="bg-slate-900/90 border border-indigo-500/30 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse"></span>
+              Early Accumulation &amp; Pre-Breakout Detection (Spot + Futures)
+            </h2>
+            <p id="prebo-btc-note" class="text-[11px] text-slate-400">BTC-Aware, Not BTC-Dependent · Spot CVD + Futures Positioning + Volatility Compression Watchlist (Discovery Only)</p>
+          </div>
+          <span id="prebo-meta-badge" class="badge bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Scanning Spot + Futures...</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 px-3">Rank</th>
+                <th class="py-2 px-3">Symbol</th>
+                <th class="py-2 px-3">Lifecycle State</th>
+                <th class="py-2 px-3">Accum. Score</th>
+                <th class="py-2 px-3">Pre-B/O Score</th>
+                <th class="py-2 px-3">Flow / Spot</th>
+                <th class="py-2 px-3">Levels (Res / Sup)</th>
+                <th class="py-2 px-3">BTC Context &amp; Risk Flags</th>
+              </tr>
+            </thead>
+            <tbody id="pre-breakout-tbody" class="divide-y divide-slate-800 font-mono">
+              <tr><td colspan="8" class="py-4 text-center text-slate-500">Scanning Spot &amp; Futures markets for early accumulation...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- LIVE REAL-TIME BINANCE FILL HISTORY -->
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -1047,6 +1081,71 @@
           `;
           squeezesList.appendChild(item);
         });
+      }
+
+      // Render Early Accumulation & Pre-Breakout Detection Table
+      const preboTbody = document.getElementById("pre-breakout-tbody");
+      const preboBadge = document.getElementById("prebo-meta-badge");
+      const preboNote = document.getElementById("prebo-btc-note");
+      const prebo = data.pre_breakout || {};
+      const preboList = prebo.candidates || [];
+      if (preboBadge && prebo.updated_at) {
+        preboBadge.innerText = `${preboList.length} Ranked · Scanned ${prebo.scanned_count || 0} · ${prebo.spot_feed_ok ? 'Spot+Futures Live' : 'Futures Fallback'}`;
+      }
+      if (preboNote && prebo.btc_context && prebo.btc_context.regime) {
+        preboNote.innerText = `BTC Context: ${prebo.btc_context.regime} (${prebo.btc_context.btc_trend}, ADX ${prebo.btc_context.adx_14}) — Independent altcoin strength allowed`;
+      }
+      if (preboTbody) {
+        if (preboList.length === 0) {
+          preboTbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-slate-500">No qualifying Pre-Breakout / Accumulation candidates (&ge; 60 score) in current cycle.</td></tr>`;
+        } else {
+          preboTbody.innerHTML = "";
+          const fmtPb = (v) => v >= 10 ? v.toFixed(2) : (v >= 1 ? v.toFixed(4) : v.toFixed(5));
+          preboList.forEach(c => {
+            let stBadge = "bg-slate-800 text-slate-300 border-slate-700";
+            if (c.state === "PRE-BREAKOUT") stBadge = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-bold";
+            else if (c.state === "ACCUMULATION WATCH") stBadge = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40 font-bold";
+            else if (c.state === "BREAKOUT CONFIRMED") stBadge = "bg-indigo-500/25 text-indigo-300 border-indigo-500/50 font-bold";
+
+            const accCol = c.accumulation_score >= 85 ? "text-emerald-400" : (c.accumulation_score >= 75 ? "text-cyan-300" : "text-slate-300");
+            const pbCol = c.pre_breakout_score >= 85 ? "text-emerald-400" : (c.pre_breakout_score >= 75 ? "text-amber-300" : "text-slate-300");
+            const flagsHtml = (c.risk_flags && c.risk_flags.length)
+              ? c.risk_flags.map(f => `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px]">${f}</span>`).join(" ")
+              : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px]">CLEAN</span>`;
+
+            const tr = document.createElement("tr");
+            tr.className = "hover:bg-slate-800/40 transition";
+            tr.innerHTML = `
+              <td class="py-2.5 px-3 text-slate-400 font-bold">#${c.rank}</td>
+              <td class="py-2.5 px-3 font-bold text-white">
+                <div>${c.symbol}</div>
+                <div class="text-[10px] text-slate-400 font-normal">$${fmtPb(c.current_price)}</div>
+              </td>
+              <td class="py-2.5 px-3"><span class="badge border ${stBadge}">${c.state}</span></td>
+              <td class="py-2.5 px-3 font-bold ${accCol}">
+                <div>${c.accumulation_score}/100</div>
+                <div class="text-[10px] text-slate-400 font-normal">${c.accum_class}</div>
+              </td>
+              <td class="py-2.5 px-3 font-bold ${pbCol}">
+                <div>${c.pre_breakout_score}/100</div>
+                <div class="text-[10px] text-slate-400 font-normal">${c.prebo_class}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="text-cyan-300 font-semibold">${c.flow_type.replace("_", "-")}</div>
+                <div class="text-[10px] text-slate-400">Spot RVol ${c.spot_rvol}x · Buy ${c.spot_buy_share_pct}%</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="text-amber-300">Res: $${fmtPb(c.resistance)} (${c.dist_to_res_pct > 0 ? '+' : ''}${c.dist_to_res_pct}%)</div>
+                <div class="text-[10px] text-slate-400">Sup: $${fmtPb(c.support)} · Room +${c.breakout_room_pct}%</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="text-[10px] ${c.btc_independent ? 'text-emerald-300 font-bold' : 'text-slate-300'}">ALT/BTC ${c.alt_btc_outperf_pct >= 0 ? '+' : ''}${c.alt_btc_outperf_pct}% ${c.btc_independent ? '⚡ INDEPENDENT' : ''}</div>
+                <div class="flex flex-wrap gap-1 mt-1">${flagsHtml}</div>
+              </td>
+            `;
+            preboTbody.appendChild(tr);
+          });
+        }
       }
 
       // Render Screener Grid

@@ -907,6 +907,7 @@ def fetch_live_binance_state() -> dict:
                         LAST_KNOWN_STATUS["regime"] = st.get("regime", {})
                         LAST_KNOWN_STATUS["risk_state"] = st.get("risk_state", {})
                         LAST_KNOWN_STATUS["rejected_signals_count"] = st.get("rejected_signals_count", 0)
+                        LAST_KNOWN_STATUS["pre_breakout"] = st.get("pre_breakout", {})
                     break
             except Exception:
                 time.sleep(0.05)
@@ -947,7 +948,8 @@ def fetch_live_binance_state() -> dict:
             "bot_version": LAST_KNOWN_STATUS.get("version", "V10"),
             "regime": LAST_KNOWN_STATUS.get("regime", {}),
             "risk_state": LAST_KNOWN_STATUS.get("risk_state", {}),
-            "rejected_signals_count": LAST_KNOWN_STATUS.get("rejected_signals_count", 0)
+            "rejected_signals_count": LAST_KNOWN_STATUS.get("rejected_signals_count", 0),
+            "pre_breakout": LAST_KNOWN_STATUS.get("pre_breakout", {})
         }
     except Exception as e:
         return {
