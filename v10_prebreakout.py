@@ -286,6 +286,20 @@ class PreBreakoutDetector:
             return None
 
         _, price_prec = self.fut_client.get_symbol_precision(symbol)
+
+        # Tradeable Plan: Buy Price, Structural SL, and Future Prediction TP1 (1.8R) / TP2 (3.5R)
+        is_tradeable = bool(prebo_score >= 75 or accum_score >= 75 or state in ("PRE-BREAKOUT", "BREAKOUT CONFIRMED", "ACCUMULATION WATCH"))
+        buy_price = round(cur_price if state == "BREAKOUT CONFIRMED" else (res_level * 1.001), price_prec)
+        raw_sl = max(sup_level * 0.998, buy_price * 0.985)
+        if buy_price > 0 and ((buy_price - raw_sl) / buy_price * 100.0) < 0.80:
+            raw_sl = buy_price * 0.991
+        sl_price = round(raw_sl, price_prec)
+        sl_dist = max(abs(buy_price - sl_price), buy_price * 0.008)
+        tp1_price = round(buy_price + (1.8 * sl_dist), price_prec)
+        tp2_price = round(buy_price + (3.5 * sl_dist), price_prec)
+        tp1_pct = round(((tp1_price - buy_price) / buy_price) * 100.0, 2) if buy_price > 0 else 0.0
+        tp2_pct = round(((tp2_price - buy_price) / buy_price) * 100.0, 2) if buy_price > 0 else 0.0
+
         evidence_parts = [
             f"Flow: {flow_type.replace('_', '-')}",
             f"Spot RVol {spot_rvol:.2f}x" if spot_available else "Spot: N/A",
@@ -312,6 +326,13 @@ class PreBreakoutDetector:
             "resistance": round(res_level, price_prec),
             "support": round(sup_level, price_prec),
             "current_price": round(cur_price, price_prec),
+            "is_tradeable": is_tradeable,
+            "buy_price": buy_price,
+            "sl_price": sl_price,
+            "tp1_price": tp1_price,
+            "tp2_price": tp2_price,
+            "tp1_pct": tp1_pct,
+            "tp2_pct": tp2_pct,
             "breakout_room_pct": round(room_pct, 2),
             "higher_lows": higher_lows,
             "compressed": compressed,

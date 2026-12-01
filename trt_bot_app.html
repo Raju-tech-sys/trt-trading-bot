@@ -345,7 +345,7 @@
                 <th class="py-2 px-3">Accum. Score</th>
                 <th class="py-2 px-3">Pre-B/O Score</th>
                 <th class="py-2 px-3">Flow / Spot</th>
-                <th class="py-2 px-3">Levels (Res / Sup)</th>
+                <th class="py-2 px-3">Trade Plan (Buy / SL / Future TP)</th>
                 <th class="py-2 px-3">BTC Context &amp; Risk Flags</th>
               </tr>
             </thead>
@@ -1113,13 +1113,36 @@
               ? c.risk_flags.map(f => `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px]">${f}</span>`).join(" ")
               : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px]">CLEAN</span>`;
 
+            let tradePlanHtml = "";
+            if (c.is_tradeable && c.buy_price) {
+              tradePlanHtml = `
+                <div class="space-y-0.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-bold">TRADEABLE</span>
+                    <span class="text-white font-bold">Buy: $${fmtPb(c.buy_price)}</span>
+                  </div>
+                  <div class="text-[10px] text-rose-300">SL: $${fmtPb(c.sl_price)}</div>
+                  <div class="text-[10px] text-emerald-400 font-semibold">TP1 (1.8R): $${fmtPb(c.tp1_price)} (+${c.tp1_pct}%)</div>
+                  <div class="text-[10px] text-cyan-300 font-bold">TP2 Pred (3.5R): $${fmtPb(c.tp2_price)} (+${c.tp2_pct}%)</div>
+                </div>
+              `;
+            } else {
+              tradePlanHtml = `
+                <div class="space-y-0.5">
+                  <div class="text-amber-300">Res: $${fmtPb(c.resistance)} (${c.dist_to_res_pct > 0 ? '+' : ''}${c.dist_to_res_pct}%)</div>
+                  <div class="text-[10px] text-slate-400">Sup: $${fmtPb(c.support)} · Room +${c.breakout_room_pct}%</div>
+                  ${c.tp2_price ? `<div class="text-[10px] text-slate-500">Watch Buy $${fmtPb(c.buy_price)} → TP $${fmtPb(c.tp2_price)}</div>` : ""}
+                </div>
+              `;
+            }
+
             const tr = document.createElement("tr");
             tr.className = "hover:bg-slate-800/40 transition";
             tr.innerHTML = `
               <td class="py-2.5 px-3 text-slate-400 font-bold">#${c.rank}</td>
               <td class="py-2.5 px-3 font-bold text-white">
                 <div>${c.symbol}</div>
-                <div class="text-[10px] text-slate-400 font-normal">$${fmtPb(c.current_price)}</div>
+                <div class="text-[10px] text-cyan-300 font-semibold">Now: $${fmtPb(c.current_price)}</div>
               </td>
               <td class="py-2.5 px-3"><span class="badge border ${stBadge}">${c.state}</span></td>
               <td class="py-2.5 px-3 font-bold ${accCol}">
@@ -1134,10 +1157,7 @@
                 <div class="text-cyan-300 font-semibold">${c.flow_type.replace("_", "-")}</div>
                 <div class="text-[10px] text-slate-400">Spot RVol ${c.spot_rvol}x · Buy ${c.spot_buy_share_pct}%</div>
               </td>
-              <td class="py-2.5 px-3">
-                <div class="text-amber-300">Res: $${fmtPb(c.resistance)} (${c.dist_to_res_pct > 0 ? '+' : ''}${c.dist_to_res_pct}%)</div>
-                <div class="text-[10px] text-slate-400">Sup: $${fmtPb(c.support)} · Room +${c.breakout_room_pct}%</div>
-              </td>
+              <td class="py-2.5 px-3">${tradePlanHtml}</td>
               <td class="py-2.5 px-3">
                 <div class="text-[10px] ${c.btc_independent ? 'text-emerald-300 font-bold' : 'text-slate-300'}">ALT/BTC ${c.alt_btc_outperf_pct >= 0 ? '+' : ''}${c.alt_btc_outperf_pct}% ${c.btc_independent ? '⚡ INDEPENDENT' : ''}</div>
                 <div class="flex flex-wrap gap-1 mt-1">${flagsHtml}</div>
