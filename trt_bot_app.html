@@ -331,7 +331,7 @@
                 <th class="py-2 px-3">Quantity</th>
                 <th class="py-2 px-3">Fill Price</th>
                 <th class="py-2 px-3">Outcome / TP / SL</th>
-                <th class="py-2 px-3">Realized PnL</th>
+                <th class="py-2 px-3">Realized PnL (Gross / Net)</th>
                 <th class="py-2 px-3">Commission Fee</th>
               </tr>
             </thead>
@@ -764,6 +764,12 @@
 
           const entrySub = t.entryPrice ? `<div class="text-[10px] text-slate-400 mt-0.5">Entry: $${fmtTradeP(t.entryPrice)}</div>` : "";
 
+          const netAfterFee = t.realizedPnl - t.fee;
+          const netColor = netAfterFee > 0 ? "text-emerald-300/90" : (netAfterFee < 0 ? "text-rose-300/90" : "text-slate-400");
+          const pnlCellHtml = t.realizedPnl !== 0
+            ? `<div>${isProfit ? "+" : ""}$${t.realizedPnl.toFixed(2)}</div><div class="text-[10px] font-normal ${netColor}">Net: ${netAfterFee >= 0 ? "+" : ""}$${netAfterFee.toFixed(2)}</div>`
+            : "— (Entry)";
+
           const tr = document.createElement("tr");
           tr.className = "hover:bg-slate-800/40 transition";
           tr.innerHTML = `
@@ -782,7 +788,7 @@
                 ${oDetail ? `<span class="text-[10px] text-slate-400">${oDetail}</span>` : ""}
               </div>
             </td>
-            <td class="py-2 px-3 ${pnlColor}">${t.realizedPnl !== 0 ? (isProfit ? "+" : "") + "$" + t.realizedPnl.toFixed(2) : "— (Entry)"}</td>
+            <td class="py-2 px-3 ${pnlColor}">${pnlCellHtml}</td>
             <td class="py-2 px-3 text-rose-400/80">-$${t.fee.toFixed(2)}</td>
           `;
           tradeTbody.appendChild(tr);

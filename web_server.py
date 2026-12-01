@@ -274,7 +274,7 @@ def _cmd_positions():
 def _cmd_recent_trades():
     try:
         seven_days_ago = int((time.time() - 7 * 86400) * 1000)
-        trades = _binance_signed_get("/fapi/v1/userTrades", {"startTime": seven_days_ago, "limit": 100})
+        trades = _binance_signed_get("/fapi/v1/userTrades", {"startTime": seven_days_ago, "limit": 1000})
         if not isinstance(trades, list) or not trades:
             return {"reply": "📭 No recent trades found.", "type": "info"}
 
@@ -795,9 +795,9 @@ def fetch_live_binance_state() -> dict:
                     "marginType": margin_type
                 })
 
-        # 3. User Trades (Recent Fills - Accurate Last 7 Days with Entry/TP/BE/SL Classification)
+        # 3. User Trades (Recent Fills - Accurate Last 7 Days with limit=1000 & Entry/TP/BE/SL Classification)
         seven_days_ago = int((time.time() - 7 * 86400) * 1000)
-        trades_res = SESSION.get(f"{BASE_URL}/fapi/v1/userTrades?" + sign({"startTime": seven_days_ago, "limit": 100}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
+        trades_res = SESSION.get(f"{BASE_URL}/fapi/v1/userTrades?" + sign({"startTime": seven_days_ago, "limit": 1000}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
         clean_trades = []
         if isinstance(trades_res, list):
             entry_tracker = {}
@@ -877,13 +877,14 @@ def fetch_live_binance_state() -> dict:
                 })
             clean_trades = list(reversed(enriched[-25:]))
 
-        # 3b. Realized PnL & Win/Loss Statistics from Binance Income
-        inc_pnl = SESSION.get(f"{BASE_URL}/fapi/v1/income?" + sign({"incomeType": "REALIZED_PNL", "limit": 100}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
+        # 3b. Realized PnL & Win/Loss Statistics from Binance Income (30d full history, limit=1000)
+        thirty_days_ago = int((time.time() - 30 * 86400) * 1000)
+        inc_pnl = SESSION.get(f"{BASE_URL}/fapi/v1/income?" + sign({"incomeType": "REALIZED_PNL", "startTime": thirty_days_ago, "limit": 1000}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
         total_realized = round(sum(float(x.get("income", 0)) for x in inc_pnl), 2) if isinstance(inc_pnl, list) else 0.0
         win_count = len([x for x in inc_pnl if float(x.get("income", 0)) > 0]) if isinstance(inc_pnl, list) else 0
         loss_count = len([x for x in inc_pnl if float(x.get("income", 0)) < 0]) if isinstance(inc_pnl, list) else 0
 
-        inc_comm = SESSION.get(f"{BASE_URL}/fapi/v1/income?" + sign({"incomeType": "COMMISSION", "limit": 100}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
+        inc_comm = SESSION.get(f"{BASE_URL}/fapi/v1/income?" + sign({"incomeType": "COMMISSION", "startTime": thirty_days_ago, "limit": 1000}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
         total_comm = round(abs(sum(float(x.get("income", 0)) for x in inc_comm)), 2) if isinstance(inc_comm, list) else 0.0
         net_realized = round(total_realized - total_comm, 2)
 
