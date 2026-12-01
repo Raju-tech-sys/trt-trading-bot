@@ -312,15 +312,12 @@ class InstitutionalBreakoutEngine:
         losers = sorted(liquid, key=lambda x: x["change"])[:10]
         liquid_by_vol = sorted(liquid, key=lambda x: x["volume_usd"], reverse=True)
 
-        # Build candidate pool (Core + Top Gainers + Top Losers + Top Liquid)
+        # Equal-merit candidate pool: Top Gainers + Top Losers + Top Liquid by Volume (no hardcoded coin favoritism)
         pool: List[str] = []
-        for c in CORE_WATCHLIST:
-            if not self.client.testnet or c in self.client.testnet_symbols:
-                pool.append(c)
-        for g in gainers[:6]:
+        for g in gainers[:10]:
             if g["symbol"] not in pool:
                 pool.append(g["symbol"])
-        for l in losers[:6]:
+        for l in losers[:10]:
             if l["symbol"] not in pool:
                 pool.append(l["symbol"])
         for item in liquid_by_vol[:25]:
@@ -354,6 +351,7 @@ class InstitutionalBreakoutEngine:
             "candidates": candidates,
             "squeezes": squeezes[:10],
             "scanned_count": len(pool),
+            "pool_symbols": pool,
         }
 
     def _analyze_symbol(self, symbol: str, regime: RegimeAssessment) -> Tuple[Optional[CandidateSignal], Optional[Dict]]:

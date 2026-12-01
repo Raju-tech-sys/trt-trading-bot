@@ -301,13 +301,14 @@ class ProTraderV10Bot:
         regime = self.regime_detector.assess(btc_1h)
         print(f"\n[PRO TRADER V10] {datetime.now(timezone.utc).strftime('%H:%M:%S UTC')} | Equity: ${equity:.2f} | Open: {len(open_pos)}/{self.risk_mgr.max_open_positions} | Regime: {regime.regime} (BTC {regime.btc_trend}, ADX {regime.adx_14})")
 
-        # 2. Universe Scan (Engine 2) + Core SMC Watchlist (Engine 1)
+        # 2. Universe Scan (Engine 2) + Equal-Merit SMC Scan (Engine 1 on top liquid/active symbols)
         scan_res = self.engine2.scan_universe(regime, max_candidates=35)
         all_candidates: List[CandidateSignal] = []
         if regime.allow_engine2:
             all_candidates.extend(scan_res.get("candidates", []))
         if regime.allow_engine1:
-            for sym in self.engine1.watchlist:
+            smc_pool = scan_res.get("pool_symbols", [])[:15] or self.engine1.watchlist
+            for sym in smc_pool:
                 sig1 = self.engine1.evaluate(sym, regime)
                 if sig1:
                     all_candidates.append(sig1)
@@ -317,20 +318,33 @@ class ProTraderV10Bot:
         if rejected:
             self.audit.log_event("SIGNALS_REJECTED", {"count": len(rejected), "items": rejected[:10]})
 
-        # 4. Portfolio Risk Approval & Execution
+        # 4. Portfolio Risk Approval & Execution (Auto-trade perfect setups)
+        executed_symbols = set()
         if not cfg.get("kill_switch", False):
             for sig in approved:
                 allowed, reason, risk_pct = self.risk_mgr.can_open_trade(sig, open_pos, equity, regime)
                 if allowed:
                     self.execute_trade(sig, equity, risk_pct, cfg)
+                    executed_symbols.add(sig.symbol)
                     open_pos = self.client.get_open_positions()
                 else:
                     self.audit.log_event("RISK_GATE_BLOCKED", {"symbol": sig.symbol, "score": sig.quality_score, "reason": reason})
         else:
             print("   [V10 KILL SWITCH ACTIVE] New entries halted.")
 
+        # Remaining non-executed setups + top Watch-Only runners go to Manual Trade Radar
+        manual_radar: List[CandidateSignal] = [s for s in approved if s.symbol not in executed_symbols and s.symbol not in open_symbols]
+        if len(manual_radar) < 6:
+            seen_manual = {s.symbol for s in manual_radar} | executed_symbols | open_symbols
+            runners = sorted([c for c in all_candidates if c.symbol not in seen_manual], key=lambda x: x.quality_score, reverse=True)
+            for r_sig in runners:
+                manual_radar.append(r_sig)
+                seen_manual.add(r_sig.symbol)
+                if len(manual_radar) >= 6:
+                    break
+
         # 5. Export live_status.json & free memory
-        self._export_live_status(equity, open_pos, scan_res, regime, approved, rejected)
+        self._export_live_status(equity, open_pos, scan_res, regime, manual_radar, rejected)
         gc.collect()
 
     def start(self):
