@@ -16,9 +16,10 @@ import threading
 import requests
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
-API_KEY = "iJ35G0Rsox6fnJ2NRFqgxLHX1v4RbjcPuld22s3IoWZ3XQvAupXk2NkddolGMQjy"
-API_SECRET = b"7lka4R7YfYeBXXIoKc8vC0Smb5THDJGUYU0LfGHorL5KgF67OZb1i77TmmqRX1mG"
-BASE_URL = "https://testnet.binancefuture.com"
+API_KEY = os.environ.get("BINANCE_API_KEY", "iJ35G0Rsox6fnJ2NRFqgxLHX1v4RbjcPuld22s3IoWZ3XQvAupXk2NkddolGMQjy")
+API_SECRET = os.environ.get("BINANCE_API_SECRET", "7lka4R7YfYeBXXIoKc8vC0Smb5THDJGUYU0LfGHorL5KgF67OZb1i77TmmqRX1mG").encode("utf-8")
+USE_TESTNET = os.environ.get("BINANCE_TESTNET", "true").lower() in ("1", "true", "yes")
+BASE_URL = "https://testnet.binancefuture.com" if USE_TESTNET else "https://fapi.binance.com"
 PORT = int(os.environ.get("PORT", 8080))
 
 # ─── Chat Bot Password (Env var or default) ───
@@ -902,6 +903,10 @@ def fetch_live_binance_state() -> dict:
                             LAST_KNOWN_STATUS["squeezes"] = st.get("squeezes", [])
                             LAST_KNOWN_STATUS["actionable_breakouts"] = st.get("actionable_breakouts", [])
                             LAST_KNOWN_STATUS["total_eligible"] = st.get("total_eligible_universe", 146)
+                        LAST_KNOWN_STATUS["version"] = st.get("version", "V10")
+                        LAST_KNOWN_STATUS["regime"] = st.get("regime", {})
+                        LAST_KNOWN_STATUS["risk_state"] = st.get("risk_state", {})
+                        LAST_KNOWN_STATUS["rejected_signals_count"] = st.get("rejected_signals_count", 0)
                     break
             except Exception:
                 time.sleep(0.05)
@@ -938,7 +943,11 @@ def fetch_live_binance_state() -> dict:
             "losers": LAST_KNOWN_STATUS["losers"],
             "squeezes": LAST_KNOWN_STATUS["squeezes"],
             "actionable_breakouts": LAST_KNOWN_STATUS["actionable_breakouts"],
-            "total_eligible_universe": LAST_KNOWN_STATUS["total_eligible"]
+            "total_eligible_universe": LAST_KNOWN_STATUS["total_eligible"],
+            "bot_version": LAST_KNOWN_STATUS.get("version", "V10"),
+            "regime": LAST_KNOWN_STATUS.get("regime", {}),
+            "risk_state": LAST_KNOWN_STATUS.get("risk_state", {}),
+            "rejected_signals_count": LAST_KNOWN_STATUS.get("rejected_signals_count", 0)
         }
     except Exception as e:
         return {

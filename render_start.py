@@ -16,21 +16,23 @@ BOT_HEALTH = {
 }
 
 def run_bot_thread():
-    print("[CLOUD RUNNER] Starting Pro Trader v8.0 Universe Engine Thread...", flush=True)
+    print("[CLOUD RUNNER] Starting Pro Trader V10 Institutional Engine Thread...", flush=True)
     BOT_HEALTH["started"] = True
     time.sleep(2)
     while True:
         try:
-            from pro_trader_v8 import BinanceFuturesClient, ProTraderV8Bot
-            api_key = "iJ35G0Rsox6fnJ2NRFqgxLHX1v4RbjcPuld22s3IoWZ3XQvAupXk2NkddolGMQjy"
-            api_secret = "7lka4R7YfYeBXXIoKc8vC0Smb5THDJGUYU0LfGHorL5KgF67OZb1i77TmmqRX1mG"
-            client = BinanceFuturesClient(api_key, api_secret, testnet=True)
-            bot = ProTraderV8Bot(client)
+            from v10_data import BinanceV10Client
+            from pro_trader_v10 import ProTraderV10Bot
+            api_key = os.environ.get("BINANCE_API_KEY", "iJ35G0Rsox6fnJ2NRFqgxLHX1v4RbjcPuld22s3IoWZ3XQvAupXk2NkddolGMQjy")
+            api_secret = os.environ.get("BINANCE_API_SECRET", "7lka4R7YfYeBXXIoKc8vC0Smb5THDJGUYU0LfGHorL5KgF67OZb1i77TmmqRX1mG")
+            use_testnet = os.environ.get("BINANCE_TESTNET", "true").lower() in ("1", "true", "yes")
+            client = BinanceV10Client(api_key, api_secret, testnet=use_testnet)
+            bot = ProTraderV10Bot(client, max_open_positions=5)
             bot.start()
         except Exception as e:
             BOT_HEALTH["last_error"] = str(e)
             BOT_HEALTH["restarts"] += 1
-            print(f"[CLOUD RUNNER ERROR] Bot thread exception: {e}. Restarting in 5s...", flush=True)
+            print(f"[CLOUD RUNNER ERROR] V10 Bot thread exception: {e}. Restarting in 5s...", flush=True)
             time.sleep(5)
 
 if __name__ == "__main__":

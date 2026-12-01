@@ -185,6 +185,21 @@
         </div>
       </div>
 
+      <!-- PRO TRADER V10 REGIME & PORTFOLIO RISK BAR -->
+      <div id="v10-regime-bar" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 md:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[11px] font-bold">PRO TRADER V10</span>
+          <span id="v10-regime-badge" class="badge bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">REGIME: INITIALIZING</span>
+          <span id="v10-regime-reason" class="text-[11px] text-slate-400">Assessing BTC 1H ADX & Volatility...</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+          <span id="v10-btc-trend" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">BTC: —</span>
+          <span id="v10-risk-mult" class="px-2 py-0.5 rounded bg-slate-800 text-emerald-300 border border-slate-700">Risk Mult: 1.0x</span>
+          <span id="v10-consec-loss" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Loss Streak: 0/3</span>
+          <span id="v10-guard-status" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Guard: ACTIVE</span>
+        </div>
+      </div>
+
       <!-- LIVE ACTIVE POSITIONS SECTION -->
       <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -590,8 +605,30 @@
         if (levSubEl && data.execution_leverage_subtitle) levSubEl.innerText = data.execution_leverage_subtitle;
       }
       
+      const maxPos = (data.risk_state && data.risk_state.max_positions) || 5;
       const posCount = (data.open_positions && data.open_positions.length) || 0;
-      document.getElementById("live-pos-count-badge").innerText = `${posCount} / 2 Active`;
+      document.getElementById("live-pos-count-badge").innerText = `${posCount} / ${maxPos} Active`;
+
+      // Update V10 Regime & Risk Guardrail Bar
+      if (data.regime && data.regime.regime) {
+        const reg = data.regime;
+        document.getElementById("v10-regime-badge").innerText = `REGIME: ${reg.regime}`;
+        document.getElementById("v10-regime-reason").innerText = reg.reason || "";
+        document.getElementById("v10-btc-trend").innerText = `BTC: ${reg.btc_trend || "—"} (ADX ${reg.adx_14 || 0})`;
+        document.getElementById("v10-risk-mult").innerText = `Risk Mult: ${reg.risk_multiplier ?? 1.0}x`;
+      }
+      if (data.risk_state) {
+        const rs = data.risk_state;
+        document.getElementById("v10-consec-loss").innerText = `Loss Streak: ${rs.consecutive_losses || 0}/3`;
+        const gEl = document.getElementById("v10-guard-status");
+        if (rs.paused_reason) {
+          gEl.className = "px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold";
+          gEl.innerText = `PAUSED: ${rs.paused_reason}`;
+        } else {
+          gEl.className = "px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+          gEl.innerText = "Guard: ACTIVE";
+        }
+      }
 
       // Render Positions
       const posTbody = document.getElementById("live-positions-tbody");
