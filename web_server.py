@@ -986,6 +986,296 @@ def get_live_binance_state_cached() -> dict:
     return fresh
 
 
+_REPORT_CACHE: dict = {}
+
+def _parse_date_range_ms(start_str: str, end_str: str):
+    now_s = time.time()
+    try:
+        if start_str:
+            t_start = time.mktime(time.strptime(start_str, "%Y-%m-%d"))
+        else:
+            t_start = now_s - 30 * 86400
+    except Exception:
+        t_start = now_s - 30 * 86400
+    try:
+        if end_str:
+            t_end = time.mktime(time.strptime(end_str, "%Y-%m-%d")) + 86399
+        else:
+            t_end = now_s
+    except Exception:
+        t_end = now_s
+    if t_end < t_start:
+        t_start, t_end = t_end - 86400, t_end
+    return int(t_start * 1000), int(t_end * 1000), time.strftime("%Y-%m-%d", time.gmtime(t_start)), time.strftime("%Y-%m-%d", time.gmtime(t_end))
+
+
+def _evaluate_prebreakout_replay(start_ms: int, end_ms: int) -> list:
+    """Evaluate Pre-Breakout compression + resistance-pressure setups over 1H candles in [start_ms, end_ms]."""
+    symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "XRPUSDT", "LINKUSDT", "AVAXUSDT", "BNBUSDT"]
+    events = []
+    for sym in symbols:
+        try:
+            kl = SESSION.get(
+                f"{BASE_URL}/fapi/v1/klines",
+                params={"symbol": sym, "interval": "1h", "startTime": max(0, start_ms - 25 * 3600 * 1000), "endTime": end_ms, "limit": 1000},
+                timeout=6,
+            ).json()
+            if not isinstance(kl, list) or len(kl) < 35:
+                continue
+            i = 20
+            while i < len(kl) - 6:
+                ts_ms = int(kl[i][0])
+                if ts_ms < start_ms or ts_ms > end_ms:
+                    i += 1
+                    continue
+                box = kl[i - 16:i]
+                res_lvl = max(float(b[2]) for b in box)
+                sup_lvl = min(float(b[3]) for b in box)
+                mid = (res_lvl + sup_lvl) / 2.0
+                rng_pct = ((res_lvl - sup_lvl) / mid * 100.0) if mid > 0 else 99.0
+                c_close = float(kl[i][4])
+                # Pre-breakout compression + higher lows near resistance
+                low_recent = min(float(b[3]) for b in kl[i - 5:i + 1])
+                low_prior = min(float(b[3]) for b in kl[i - 15:i - 5])
+                dist_res = ((res_lvl - c_close) / c_close * 100.0) if c_close > 0 else 99.0
+                if 0.8 <= rng_pct <= 4.2 and low_recent > low_prior and -0.3 <= dist_res <= 1.8:
+                    buy_p = round(res_lvl * 1.001, 5)
+                    sl_p = round(max(sup_lvl * 0.998, buy_p * 0.988), 5)
+                    sl_d = max(abs(buy_p - sl_p), buy_p * 0.008)
+                    tp1_p = round(buy_p + 1.8 * sl_d, 5)
+                    tp2_p = round(buy_p + 3.5 * sl_d, 5)
+
+                    triggered = False
+                    outcome = "PENDING"
+                    ret_pct = 0.0
+                    for j in range(i + 1, min(i + 36, len(kl))):
+                        hi = float(kl[j][2])
+                        lo = float(kl[j][3])
+                        if not triggered:
+                            if hi >= buy_p:
+                                triggered = True
+                            else:
+                                continue
+                        if lo <= sl_p:
+                            outcome = "FAILED (SL)"
+                            ret_pct = round(((sl_p - buy_p) / buy_p) * 100.0, 2)
+                            break
+                        if hi >= tp2_p:
+                            outcome = "SUCCESS (TP2)"
+                            ret_pct = round(((tp2_p - buy_p) / buy_p) * 100.0, 2)
+                            break
+                        if hi >= tp1_p:
+                            outcome = "SUCCESS (TP1)"
+                            ret_pct = round(((tp1_p - buy_p) / buy_p) * 100.0, 2)
+                            break
+                    if not triggered:
+                        outcome = "NO_TRIGGER"
+                    events.append({
+                        "date": time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts_ms / 1000)),
+                        "symbol": sym,
+                        "state": "PRE-BREAKOUT",
+                        "source": "Historical Replay",
+                        "buy_price": buy_p,
+                        "sl_price": sl_p,
+                        "tp1_price": tp1_p,
+                        "tp2_price": tp2_p,
+                        "outcome": outcome,
+                        "return_pct": ret_pct,
+                    })
+                    i += 12
+                else:
+                    i += 1
+        except Exception:
+            continue
+    return events
+
+
+def build_performance_report(start_str: str = "", end_str: str = "") -> dict:
+    start_ms, end_ms, start_iso, end_iso = _parse_date_range_ms(start_str, end_str)
+    cache_key = f"{start_iso}_{end_iso}"
+    now = time.time()
+    cached = _REPORT_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < 60.0:
+        return cached[1]
+
+    # 1. Fetch ALL userTrades in 7-day chunks across [start_ms, end_ms]
+    all_fills = []
+    seen_ids = set()
+    chunk = 7 * 86400 * 1000
+    cur = start_ms
+    while cur < end_ms:
+        nxt = min(cur + chunk, end_ms)
+        try:
+            res = SESSION.get(
+                f"{BASE_URL}/fapi/v1/userTrades?" + sign({"startTime": cur, "endTime": nxt, "limit": 1000}),
+                headers={"X-MBX-APIKEY": API_KEY},
+                timeout=8,
+            ).json()
+            if isinstance(res, list):
+                for t in res:
+                    if t.get("id") not in seen_ids:
+                        seen_ids.add(t.get("id"))
+                        all_fills.append(t)
+        except Exception:
+            pass
+        cur = nxt + 1
+    all_fills.sort(key=lambda x: x.get("time", 0))
+
+    # Group into round-trip closed trades
+    open_tracker = {}
+    closed_trades = []
+    for t in all_fills:
+        sym = t.get("symbol", "")
+        side = t.get("side", "")
+        qty = float(t.get("qty", 0))
+        price = float(t.get("price", 0))
+        rpnl = float(t.get("realizedPnl", 0))
+        fee = float(t.get("commission", 0))
+        ts = int(t.get("time", 0))
+        signed_qty = qty if side == "BUY" else -qty
+
+        if sym not in open_tracker:
+            open_tracker[sym] = {
+                "symbol": sym,
+                "direction": "LONG" if signed_qty > 0 else "SHORT",
+                "net_qty": signed_qty,
+                "entry_notional": qty * price,
+                "entry_qty": qty,
+                "total_fee": fee,
+                "gross_pnl": rpnl,
+                "last_exit_price": price,
+            }
+        else:
+            p = open_tracker[sym]
+            p["total_fee"] += fee
+            p["gross_pnl"] += rpnl
+            p["last_exit_price"] = price
+            if (p["net_qty"] > 0 and signed_qty > 0) or (p["net_qty"] < 0 and signed_qty < 0):
+                p["net_qty"] += signed_qty
+                p["entry_notional"] += qty * price
+                p["entry_qty"] += qty
+            else:
+                p["net_qty"] += signed_qty
+                if abs(p["net_qty"]) < 1e-6:
+                    net_pnl = p["gross_pnl"] - p["total_fee"]
+                    avg_entry = p["entry_notional"] / p["entry_qty"] if p["entry_qty"] > 0 else 0.0
+                    closed_trades.append({
+                        "date": time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts / 1000)),
+                        "symbol": sym,
+                        "direction": p["direction"],
+                        "entry_price": round(avg_entry, 5),
+                        "exit_price": round(price, 5),
+                        "gross_pnl": round(p["gross_pnl"], 2),
+                        "fee": round(p["total_fee"], 2),
+                        "net_pnl": round(net_pnl, 2),
+                        "outcome": "WIN" if net_pnl > 0 else "LOSS",
+                    })
+                    del open_tracker[sym]
+
+    wins = [c for c in closed_trades if c["net_pnl"] > 0]
+    losses = [c for c in closed_trades if c["net_pnl"] <= 0]
+    gross_total = round(sum(c["gross_pnl"] for c in closed_trades), 2)
+    fees_total = round(sum(c["fee"] for c in closed_trades), 2)
+    net_total = round(sum(c["net_pnl"] for c in closed_trades), 2)
+    sum_w = sum(c["net_pnl"] for c in wins)
+    sum_l = abs(sum(c["net_pnl"] for c in losses))
+
+    by_coin_map = {}
+    for c in closed_trades:
+        b = by_coin_map.setdefault(c["symbol"], {"symbol": c["symbol"], "trades": 0, "wins": 0, "losses": 0, "gross_pnl": 0.0, "fees": 0.0, "net_pnl": 0.0})
+        b["trades"] += 1
+        if c["net_pnl"] > 0:
+            b["wins"] += 1
+        else:
+            b["losses"] += 1
+        b["gross_pnl"] += c["gross_pnl"]
+        b["fees"] += c["fee"]
+        b["net_pnl"] += c["net_pnl"]
+
+    by_coin = []
+    for b in by_coin_map.values():
+        b["win_rate_pct"] = round(b["wins"] / b["trades"] * 100.0, 1) if b["trades"] else 0.0
+        b["gross_pnl"] = round(b["gross_pnl"], 2)
+        b["fees"] = round(b["fees"], 2)
+        b["net_pnl"] = round(b["net_pnl"], 2)
+        by_coin.append(b)
+    by_coin.sort(key=lambda x: x["net_pnl"], reverse=True)
+
+    directions = {}
+    for d in ("LONG", "SHORT"):
+        sub = [c for c in closed_trades if c["direction"] == d]
+        w = len([c for c in sub if c["net_pnl"] > 0])
+        directions[d] = {
+            "trades": len(sub),
+            "wins": w,
+            "losses": len(sub) - w,
+            "win_rate_pct": round(w / len(sub) * 100.0, 1) if sub else 0.0,
+            "net_pnl": round(sum(c["net_pnl"] for c in sub), 2),
+        }
+
+    # 2. Pre-Breakout Detection Report (Live logged + Historical Replay fallback)
+    pb_events = []
+    hist_path = os.path.join(DIR_PATH, "v10_prebreakout_history.json")
+    if os.path.exists(hist_path):
+        try:
+            with open(hist_path, "r", encoding="utf-8") as f:
+                logged = json.load(f)
+            for h in logged:
+                h_ms = int(float(h.get("timestamp", 0)) * 1000)
+                if start_ms <= h_ms <= end_ms:
+                    pb_events.append({
+                        "date": h.get("time_utc", h.get("date", "")),
+                        "symbol": h.get("symbol"),
+                        "state": h.get("state"),
+                        "source": "Live Tracked",
+                        "buy_price": h.get("buy_price"),
+                        "sl_price": h.get("sl_price"),
+                        "tp1_price": h.get("tp1_price"),
+                        "tp2_price": h.get("tp2_price"),
+                        "outcome": "PENDING",
+                        "return_pct": 0.0,
+                    })
+        except Exception:
+            pass
+
+    if len(pb_events) < 5:
+        pb_events.extend(_evaluate_prebreakout_replay(start_ms, end_ms))
+
+    pb_resolved = [e for e in pb_events if e["outcome"] in ("SUCCESS (TP1)", "SUCCESS (TP2)", "FAILED (SL)")]
+    pb_wins = [e for e in pb_resolved if e["outcome"].startswith("SUCCESS")]
+    pb_losses = [e for e in pb_resolved if e["outcome"] == "FAILED (SL)"]
+    pb_pending = [e for e in pb_events if e["outcome"] in ("PENDING", "NO_TRIGGER")]
+
+    report = {
+        "start_date": start_iso,
+        "end_date": end_iso,
+        "bot_summary": {
+            "total_trades": len(closed_trades),
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate_pct": round(len(wins) / len(closed_trades) * 100.0, 1) if closed_trades else 0.0,
+            "gross_pnl": gross_total,
+            "fees": fees_total,
+            "net_pnl": net_total,
+            "profit_factor": round(sum_w / sum_l, 2) if sum_l > 0 else 0.0,
+        },
+        "directions": directions,
+        "by_coin": by_coin,
+        "closed_trades": list(reversed(closed_trades[-30:])),
+        "prebreakout_summary": {
+            "total_detected": len(pb_events),
+            "resolved_trades": len(pb_resolved),
+            "success_count": len(pb_wins),
+            "fail_count": len(pb_losses),
+            "pending_count": len(pb_pending),
+            "success_ratio_pct": round(len(pb_wins) / len(pb_resolved) * 100.0, 1) if pb_resolved else 0.0,
+        },
+        "prebreakout_events": list(reversed(pb_events[-30:])),
+    }
+    _REPORT_CACHE[cache_key] = (now, report)
+    return report
+
+
 class RealTimeRequestHandler(SimpleHTTPRequestHandler):
     def _clean_path(self) -> str:
         return self.path.split("?")[0].rstrip("/")
@@ -1053,6 +1343,19 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
 
         elif clean_path.startswith("/api/live"):
             data = get_live_binance_state_cached()
+            payload = json.dumps(data).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        elif clean_path.startswith("/api/report"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            start_s = qs.get("start", [""])[0]
+            end_s = qs.get("end", [""])[0]
+            data = build_performance_report(start_s, end_s)
             payload = json.dumps(data).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

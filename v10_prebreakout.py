@@ -9,6 +9,8 @@ Key V2 Principles:
 - False-positive protection: Futures-led downgrade, crowded funding flag, already-extended filter, stale/missing feed safety
 - Lifecycle states: PRE-BREAKOUT, ACCUMULATION WATCH, BREAKOUT CONFIRMED, MONITOR, INVALIDATED
 """
+import json
+import os
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
@@ -405,4 +407,58 @@ class PreBreakoutDetector:
             "scanned_count": len(pool),
             "spot_feed_ok": bool(spot_tickers),
         }
+        self._log_tradeable_signals(candidates)
         return self._last_result
+
+    def _log_tradeable_signals(self, candidates: List[Dict]):
+        """Persist tradeable Pre-Breakout / Accumulation signals (deduped per symbol per 4h) for success-ratio tracking."""
+        tradeables = [c for c in candidates if c.get("is_tradeable")]
+        if not tradeables:
+            return
+        hist_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "v10_prebreakout_history.json")
+        history = []
+        try:
+            if os.path.exists(hist_path):
+                with open(hist_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    history = data
+        except Exception:
+            history = []
+
+        now = time.time()
+        changed = False
+        for c in tradeables:
+            sym = c["symbol"]
+            recent_same = any(
+                h.get("symbol") == sym and (now - float(h.get("timestamp", 0))) < 4 * 3600
+                for h in history[-60:]
+            )
+            if recent_same:
+                continue
+            history.append({
+                "timestamp": now,
+                "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "time_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "symbol": sym,
+                "state": c["state"],
+                "accumulation_score": c["accumulation_score"],
+                "pre_breakout_score": c["pre_breakout_score"],
+                "flow_type": c["flow_type"],
+                "current_price": c["current_price"],
+                "buy_price": c["buy_price"],
+                "sl_price": c["sl_price"],
+                "tp1_price": c["tp1_price"],
+                "tp2_price": c["tp2_price"],
+            })
+            changed = True
+
+        if changed:
+            history = history[-500:]
+            try:
+                tmp = hist_path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(history, f, indent=2)
+                os.replace(tmp, hist_path)
+            except Exception:
+                pass

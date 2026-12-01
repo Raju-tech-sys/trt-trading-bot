@@ -479,6 +479,98 @@
         </div>
       </div>
 
+      <!-- DATE-FILTERED SECTION & COIN PERFORMANCE REPORT + PRE-BREAKOUT SUCCESS REPORT -->
+      <div class="bg-slate-900/90 border border-indigo-500/30 rounded-2xl p-4 md:p-5 shadow-lg space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              📈 Section &amp; Coin Performance Report (Bot Trades + Pre-Breakout Success Ratio)
+            </h2>
+            <p id="report-range-label" class="text-xs text-slate-400">Showing last 30 days (1 Month) · Select custom dates to filter</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input type="date" id="report-start-date" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+            <span class="text-slate-500">to</span>
+            <input type="date" id="report-end-date" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+            <button onclick="setReportPreset(7)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">7D</button>
+            <button onclick="setReportPreset(30)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold transition">1M (30D)</button>
+            <button onclick="loadPerformanceReport()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition">Apply Filter</button>
+          </div>
+        </div>
+
+        <!-- BOT ROUND-TRIP SECTION & COIN REPORT -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-300">1. Bot Executed Trades — Section &amp; Coin Breakdown</h3>
+            <div id="rep-direction-pills" class="flex flex-wrap gap-2 text-[11px] font-mono"></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 font-mono">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block font-sans">Round-Trip Trades</span><div id="rep-bot-total" class="text-base font-black text-white">—</div></div>
+            <div class="bg-slate-950/70 border border-emerald-500/20 rounded-xl p-2.5"><span class="text-[10px] text-emerald-400 block font-sans">Winning Trades</span><div id="rep-bot-wins" class="text-base font-black text-emerald-400">—</div></div>
+            <div class="bg-slate-950/70 border border-rose-500/20 rounded-xl p-2.5"><span class="text-[10px] text-rose-400 block font-sans">Losing Trades</span><div id="rep-bot-losses" class="text-base font-black text-rose-400">—</div></div>
+            <div class="bg-slate-950/70 border border-cyan-500/20 rounded-xl p-2.5"><span class="text-[10px] text-cyan-300 block font-sans">Win Ratio</span><div id="rep-bot-wr" class="text-base font-black text-cyan-300">—</div></div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block font-sans">Profit Factor</span><div id="rep-bot-pf" class="text-base font-black text-white">—</div></div>
+            <div class="bg-slate-950/70 border border-indigo-500/30 rounded-xl p-2.5"><span class="text-[10px] text-indigo-300 block font-sans">Net PnL (After Fees)</span><div id="rep-bot-net" class="text-base font-black text-white">—</div></div>
+          </div>
+
+          <div class="overflow-x-auto max-h-64 overflow-y-auto border border-slate-800 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-slate-950 sticky top-0">
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 px-3">Coin</th>
+                  <th class="py-2 px-3">Trades</th>
+                  <th class="py-2 px-3">Wins</th>
+                  <th class="py-2 px-3">Losses</th>
+                  <th class="py-2 px-3">Win Rate</th>
+                  <th class="py-2 px-3">Gross PnL</th>
+                  <th class="py-2 px-3">Fees</th>
+                  <th class="py-2 px-3">Net PnL</th>
+                </tr>
+              </thead>
+              <tbody id="rep-by-coin-tbody" class="divide-y divide-slate-800 font-mono">
+                <tr><td colspan="8" class="py-4 text-center text-slate-500">Loading coin report...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PRE-BREAKOUT DETECTION SUCCESS REPORT -->
+        <div class="space-y-3 pt-2 border-t border-slate-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300">2. Early Accumulation &amp; Pre-Breakout Detection — Success Ratio Report</h3>
+            <span class="text-[11px] text-slate-400">Tracks detected Pre-Breakout signals vs TP1/TP2 &amp; SL outcomes</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 font-mono">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block font-sans">Total Detected</span><div id="rep-pb-total" class="text-base font-black text-white">—</div></div>
+            <div class="bg-slate-950/70 border border-emerald-500/20 rounded-xl p-2.5"><span class="text-[10px] text-emerald-400 block font-sans">Success (TP1/TP2)</span><div id="rep-pb-win" class="text-base font-black text-emerald-400">—</div></div>
+            <div class="bg-slate-950/70 border border-rose-500/20 rounded-xl p-2.5"><span class="text-[10px] text-rose-400 block font-sans">Failed (SL Hit)</span><div id="rep-pb-loss" class="text-base font-black text-rose-400">—</div></div>
+            <div class="bg-slate-950/70 border border-amber-500/20 rounded-xl p-2.5"><span class="text-[10px] text-amber-300 block font-sans">Pending / No Trigger</span><div id="rep-pb-pend" class="text-base font-black text-amber-300">—</div></div>
+            <div class="bg-slate-950/70 border border-indigo-500/30 rounded-xl p-2.5"><span class="text-[10px] text-indigo-300 block font-sans">Success Ratio</span><div id="rep-pb-ratio" class="text-base font-black text-indigo-300">—</div></div>
+          </div>
+
+          <div class="overflow-x-auto max-h-64 overflow-y-auto border border-slate-800 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-slate-950 sticky top-0">
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 px-3">Date (UTC)</th>
+                  <th class="py-2 px-3">Coin</th>
+                  <th class="py-2 px-3">State / Source</th>
+                  <th class="py-2 px-3">Buy Price</th>
+                  <th class="py-2 px-3">SL / TP1 / TP2</th>
+                  <th class="py-2 px-3">Outcome</th>
+                  <th class="py-2 px-3">Return %</th>
+                </tr>
+              </thead>
+              <tbody id="rep-pb-events-tbody" class="divide-y divide-slate-800 font-mono">
+                <tr><td colspan="7" class="py-4 text-center text-slate-500">Loading Pre-Breakout report...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <!-- TOP KPI CARDS -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 shadow-sm">
@@ -1275,6 +1367,97 @@
         btnLive.classList.remove("active", "text-cyan-400");
         btnLive.classList.add("text-slate-400");
         drawEquityCurve();
+        loadPerformanceReport();
+      }
+    }
+
+    function initReportDates(days = 30) {
+      const sEl = document.getElementById("report-start-date");
+      const eEl = document.getElementById("report-end-date");
+      if (!sEl || !eEl) return;
+      const now = new Date();
+      const start = new Date(now.getTime() - days * 86400 * 1000);
+      eEl.value = now.toISOString().slice(0, 10);
+      sEl.value = start.toISOString().slice(0, 10);
+    }
+
+    function setReportPreset(days) {
+      initReportDates(days);
+      loadPerformanceReport();
+    }
+
+    async function loadPerformanceReport() {
+      const sEl = document.getElementById("report-start-date");
+      const eEl = document.getElementById("report-end-date");
+      if (sEl && !sEl.value) initReportDates(30);
+      const startVal = sEl ? sEl.value : "";
+      const endVal = eEl ? eEl.value : "";
+      try {
+        const res = await fetch(`${API_BASE}/api/report?start=${encodeURIComponent(startVal)}&end=${encodeURIComponent(endVal)}`);
+        if (!res.ok) return;
+        const rep = await res.json();
+        const lbl = document.getElementById("report-range-label");
+        if (lbl) lbl.innerText = `Report Window: ${rep.start_date} to ${rep.end_date} (UTC)`;
+
+        const bs = rep.bot_summary || {};
+        document.getElementById("rep-bot-total").innerText = `${bs.total_trades || 0}`;
+        document.getElementById("rep-bot-wins").innerText = `${bs.wins || 0}`;
+        document.getElementById("rep-bot-losses").innerText = `${bs.losses || 0}`;
+        document.getElementById("rep-bot-wr").innerText = `${bs.win_rate_pct || 0}%`;
+        document.getElementById("rep-bot-pf").innerText = `${bs.profit_factor || 0}`;
+        const netEl = document.getElementById("rep-bot-net");
+        const netV = Number(bs.net_pnl || 0);
+        netEl.innerText = `${netV >= 0 ? '+' : ''}$${netV.toFixed(2)}`;
+        netEl.className = `text-base font-black ${netV >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        const dirPills = document.getElementById("rep-direction-pills");
+        if (dirPills && rep.directions) {
+          dirPills.innerHTML = ["LONG", "SHORT"].map(d => {
+            const x = rep.directions[d] || { trades: 0, wins: 0, win_rate_pct: 0, net_pnl: 0 };
+            const col = d === "LONG" ? "text-emerald-300 border-emerald-500/30" : "text-rose-300 border-rose-500/30";
+            return `<span class="px-2 py-0.5 rounded bg-slate-950 border ${col}">${d}: ${x.trades} (${x.wins}W · ${x.win_rate_pct}% · ${x.net_pnl >= 0 ? '+' : ''}$${x.net_pnl})</span>`;
+          }).join("");
+        }
+
+        const coinTbody = document.getElementById("rep-by-coin-tbody");
+        if (coinTbody) {
+          const coins = rep.by_coin || [];
+          if (!coins.length) {
+            coinTbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-slate-500">No closed round-trip trades in this date range.</td></tr>`;
+          } else {
+            coinTbody.innerHTML = coins.map(c => {
+              const nc = c.net_pnl >= 0 ? "text-emerald-400 font-bold" : "text-rose-400 font-bold";
+              return `<tr class="hover:bg-slate-800/40"><td class="py-2 px-3 font-bold text-white">${c.symbol}</td><td class="py-2 px-3">${c.trades}</td><td class="py-2 px-3 text-emerald-400">${c.wins}</td><td class="py-2 px-3 text-rose-400">${c.losses}</td><td class="py-2 px-3 text-cyan-300">${c.win_rate_pct}%</td><td class="py-2 px-3">${c.gross_pnl >= 0 ? '+' : ''}$${c.gross_pnl.toFixed(2)}</td><td class="py-2 px-3 text-rose-300">-$${c.fees.toFixed(2)}</td><td class="py-2 px-3 ${nc}">${c.net_pnl >= 0 ? '+' : ''}$${c.net_pnl.toFixed(2)}</td></tr>`;
+            }).join("");
+          }
+        }
+
+        const ps = rep.prebreakout_summary || {};
+        document.getElementById("rep-pb-total").innerText = `${ps.total_detected || 0}`;
+        document.getElementById("rep-pb-win").innerText = `${ps.success_count || 0}`;
+        document.getElementById("rep-pb-loss").innerText = `${ps.fail_count || 0}`;
+        document.getElementById("rep-pb-pend").innerText = `${ps.pending_count || 0}`;
+        document.getElementById("rep-pb-ratio").innerText = `${ps.success_ratio_pct || 0}%`;
+
+        const pbTbody = document.getElementById("rep-pb-events-tbody");
+        if (pbTbody) {
+          const evs = rep.prebreakout_events || [];
+          if (!evs.length) {
+            pbTbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-500">No Pre-Breakout events in this date range.</td></tr>`;
+          } else {
+            const fmtR = (v) => v >= 10 ? Number(v).toFixed(2) : (v >= 1 ? Number(v).toFixed(4) : Number(v).toFixed(5));
+            pbTbody.innerHTML = evs.map(e => {
+              let oc = "bg-slate-800 text-slate-300";
+              if (String(e.outcome).startsWith("SUCCESS")) oc = "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+              else if (e.outcome === "FAILED (SL)") oc = "bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold";
+              else if (e.outcome === "PENDING") oc = "bg-amber-500/20 text-amber-300";
+              const rc = e.return_pct > 0 ? "text-emerald-400 font-bold" : (e.return_pct < 0 ? "text-rose-400 font-bold" : "text-slate-400");
+              return `<tr class="hover:bg-slate-800/40"><td class="py-2 px-3 text-slate-400">${e.date}</td><td class="py-2 px-3 font-bold text-white">${e.symbol}</td><td class="py-2 px-3"><span class="text-cyan-300">${e.state}</span> <span class="text-[10px] text-slate-500">(${e.source})</span></td><td class="py-2 px-3">$${fmtR(e.buy_price)}</td><td class="py-2 px-3 text-[10px]">SL $${fmtR(e.sl_price)} · TP1 $${fmtR(e.tp1_price)} · TP2 $${fmtR(e.tp2_price)}</td><td class="py-2 px-3"><span class="badge ${oc}">${e.outcome}</span></td><td class="py-2 px-3 ${rc}">${e.return_pct > 0 ? '+' : ''}${e.return_pct}%</td></tr>`;
+            }).join("");
+          }
+        }
+      } catch (err) {
+        console.error("Report load error:", err);
       }
     }
 
