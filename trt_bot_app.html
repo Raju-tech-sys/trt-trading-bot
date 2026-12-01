@@ -1393,7 +1393,7 @@
       const startVal = sEl ? sEl.value : "";
       const endVal = eEl ? eEl.value : "";
       try {
-        const res = await fetch(`${API_BASE}/api/report?start=${encodeURIComponent(startVal)}&end=${encodeURIComponent(endVal)}`);
+        const res = await fetch(`/api/report?start=${encodeURIComponent(startVal)}&end=${encodeURIComponent(endVal)}`);
         if (!res.ok) return;
         const rep = await res.json();
         const lbl = document.getElementById("report-range-label");
