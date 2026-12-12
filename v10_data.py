@@ -65,6 +65,13 @@ def compute_v10_indicators(df: pd.DataFrame) -> pd.DataFrame:
     std20 = close.rolling(20).std()
     out["bb_width_pct"] = ((4 * std20) / sma20.replace(0, np.nan) * 100.0).fillna(0.0)
 
+    # MACD (12, 26, 9)
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    out["macd"] = ema12 - ema26
+    out["macd_signal"] = out["macd"].ewm(span=9, adjust=False).mean()
+    out["macd_hist"] = out["macd"] - out["macd_signal"]
+
     # CVD proxy from taker_buy_base
     if "taker_buy_base" in out.columns:
         tb = out["taker_buy_base"].astype(float)

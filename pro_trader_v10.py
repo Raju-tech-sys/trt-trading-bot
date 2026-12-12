@@ -21,6 +21,7 @@ from v10_engines import SMCPullbackEngine, InstitutionalBreakoutEngine, Candidat
 from v10_risk import SignalFusionCoordinator, PortfolioRiskManager
 from v10_analytics import AuditLogger
 from v10_prebreakout import PreBreakoutDetector
+from v10_engine3_swing import SwingTrendEngine
 
 
 class ProTraderV10Bot:
@@ -31,6 +32,7 @@ class ProTraderV10Bot:
         self.regime_detector = MarketRegimeDetector()
         self.engine1 = SMCPullbackEngine(client)
         self.engine2 = InstitutionalBreakoutEngine(client, min_volume_usd=10_000_000)
+        self.engine3 = SwingTrendEngine(client)
         self.prebreakout = PreBreakoutDetector(client)
         self.fusion = SignalFusionCoordinator(min_trade_score=75)
         self.risk_mgr = PortfolioRiskManager(max_open_positions=max_open_positions)
@@ -306,7 +308,7 @@ class ProTraderV10Bot:
         regime = self.regime_detector.assess(btc_1h)
         print(f"\n[PRO TRADER V10] {datetime.now(timezone.utc).strftime('%H:%M:%S UTC')} | Equity: ${equity:.2f} | Open: {len(open_pos)}/{self.risk_mgr.max_open_positions} | Regime: {regime.regime} (BTC {regime.btc_trend}, ADX {regime.adx_14})")
 
-        # 2. Universe Scan (Engine 2) + Equal-Merit SMC Scan (Engine 1 on top liquid/active symbols)
+        # 2. Universe Scan (Engine 2) + Equal-Merit SMC Scan (Engine 1) + Multi-TF Swing Trend (Engine 3)
         scan_res = self.engine2.scan_universe(regime, max_candidates=35)
         all_candidates: List[CandidateSignal] = []
         if regime.allow_engine2:
@@ -317,6 +319,13 @@ class ProTraderV10Bot:
                 sig1 = self.engine1.evaluate(sym, regime)
                 if sig1:
                     all_candidates.append(sig1)
+
+        if regime.risk_multiplier > 0:
+            swing_pool = scan_res.get("pool_symbols", [])[:20] or self.engine1.watchlist
+            for sym in swing_pool:
+                sig3 = self.engine3.evaluate(sym, regime_bias=regime.btc_trend)
+                if sig3:
+                    all_candidates.append(self.engine3.to_candidate_signal(sig3))
 
         # 3. Signal Fusion (Deduplicate, resolve conflicts, filter < 75)
         approved, rejected = self.fusion.fuse(all_candidates, open_symbols)
@@ -414,6 +423,7 @@ class ProTraderV10Bot:
         print("  T.R TECHNOLOGY PRO TRADER V10 — INSTITUTIONAL MULTI-ENGINE SYSTEM")
         print("  - Engine 1: SMC Pullback Reversal (1H + 15M Sweep/BOS/FVG + 5M)")
         print("  - Engine 2: Institutional Universe Breakout (4H Squeeze + 1H Retest)")
+        print("  - Engine 3: Swing Trend Follower (1W + 1D + 4H Fib + 1H Pullback/MACD)")
         print("  - Shared Regime, 0-100 Scorecard, Portfolio Risk & 3-Tier Exits")
         print("=" * 78)
 
