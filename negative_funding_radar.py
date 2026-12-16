@@ -304,8 +304,10 @@ class NegativeFundingRadar:
                 return {**snap, "status": "ERROR", "error": str(e)}
         return snap
 
-    def get_symbol_funding_history(self, symbol: str, limit: int = 100) -> dict:
-        """Fetch Binance settlement history + live 5s radar samples for a symbol."""
+    VALID_INTERVALS = ("1m", "5m", "15m", "1h", "4h", "1d")
+
+    def get_symbol_funding_history(self, symbol: str, limit: int = 100, interval: str = "") -> dict:
+        """Fetch Binance settlement history, live 5s radar samples, and optional OHLC klines."""
         sym = symbol.strip().upper()
         if not sym:
             return {"error": "Missing symbol"}
@@ -327,9 +329,39 @@ class NegativeFundingRadar:
             for ts, rate_pct in live_hist
         ]
 
-        # 2. Historical funding rate settlements from Binance Futures
-        hist_points = []
+        # 2. Optional OHLC Klines for timeframe view (1m, 5m, 15m, 1h, 4h, 1d)
+        candles = []
+        iv = interval.strip().lower()
         base_used = self.source_url or self.MAINNET_FAPI
+        if iv in self.VALID_INTERVALS:
+            tf_fmt = "%m/%d" if iv == "1d" else ("%m/%d %H:%M" if iv in ("1h", "4h") else "%H:%M")
+            for base in (base_used, self.MAINNET_FAPI, self.TESTNET_FAPI):
+                try:
+                    rk = self._session.get(
+                        f"{base}/fapi/v1/klines",
+                        params={"symbol": sym, "interval": iv, "limit": 90},
+                        timeout=6,
+                    )
+                    kdata = rk.json()
+                    if isinstance(kdata, list) and kdata:
+                        candles = [
+                            {
+                                "ts": int(k[0]),
+                                "time_label": time.strftime(tf_fmt, time.gmtime(int(k[0]) / 1000)),
+                                "open": float(k[1]),
+                                "high": float(k[2]),
+                                "low": float(k[3]),
+                                "close": float(k[4]),
+                                "volume": float(k[5]),
+                            }
+                            for k in kdata
+                        ]
+                        break
+                except Exception:
+                    continue
+
+        # 3. Historical funding rate settlements from Binance Futures
+        hist_points = []
         for base in (base_used, self.MAINNET_FAPI, self.TESTNET_FAPI):
             try:
                 r = self._session.get(
@@ -368,7 +400,9 @@ class NegativeFundingRadar:
 
         return {
             "symbol": sym,
+            "interval": iv if iv in self.VALID_INTERVALS else None,
             "current": current_item,
             "history": hist_points,
             "live_samples": live_points,
+            "candles": candles,
         }
