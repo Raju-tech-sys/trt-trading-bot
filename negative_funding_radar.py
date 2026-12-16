@@ -303,3 +303,72 @@ class NegativeFundingRadar:
             except Exception as e:
                 return {**snap, "status": "ERROR", "error": str(e)}
         return snap
+
+    def get_symbol_funding_history(self, symbol: str, limit: int = 100) -> dict:
+        """Fetch Binance settlement history + live 5s radar samples for a symbol."""
+        sym = symbol.strip().upper()
+        if not sym:
+            return {"error": "Missing symbol"}
+
+        # 1. Live 5s samples from in-memory rolling history
+        with self._lock:
+            live_hist = list(self._history.get(sym, []))
+            current_item = next(
+                (r for r in self._latest_snapshot.get("items", []) if r["symbol"] == sym),
+                None,
+            )
+
+        live_points = [
+            {
+                "ts": int(ts * 1000),
+                "time_label": time.strftime("%H:%M:%S", time.gmtime(ts)),
+                "rate_pct": round(rate_pct, 4),
+            }
+            for ts, rate_pct in live_hist
+        ]
+
+        # 2. Historical funding rate settlements from Binance Futures
+        hist_points = []
+        base_used = self.source_url or self.MAINNET_FAPI
+        for base in (base_used, self.MAINNET_FAPI, self.TESTNET_FAPI):
+            try:
+                r = self._session.get(
+                    f"{base}/fapi/v1/fundingRate",
+                    params={"symbol": sym, "limit": min(max(limit, 10), 200)},
+                    timeout=6,
+                )
+                data = r.json()
+                if isinstance(data, list) and data:
+                    hist_points = [
+                        {
+                            "ts": int(x.get("fundingTime", 0)),
+                            "time_label": time.strftime(
+                                "%m/%d %H:%M",
+                                time.gmtime(int(x.get("fundingTime", 0)) / 1000),
+                            ),
+                            "rate_pct": round(float(x.get("fundingRate", 0)) * 100.0, 4),
+                        }
+                        for x in data
+                    ]
+                    break
+            except Exception:
+                continue
+
+        # Append current live rate as latest point on settlement chart if newer
+        if current_item and hist_points:
+            last_hist_ts = hist_points[-1]["ts"]
+            now_ms = int(time.time() * 1000)
+            if now_ms - last_hist_ts > 60_000:
+                hist_points.append({
+                    "ts": now_ms,
+                    "time_label": "LIVE NOW",
+                    "rate_pct": current_item["rate_pct"],
+                    "is_live": True,
+                })
+
+        return {
+            "symbol": sym,
+            "current": current_item,
+            "history": hist_points,
+            "live_samples": live_points,
+        }
