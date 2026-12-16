@@ -131,10 +131,15 @@
     </header>
 
     <!-- NAVIGATION TABS -->
-    <div class="flex border-b border-slate-800 text-xs font-semibold space-x-6">
+    <div class="flex flex-wrap border-b border-slate-800 text-xs font-semibold gap-x-6 gap-y-2">
       <button id="tab-btn-live" onclick="switchTab('live')" class="tab-btn active pb-3 transition flex items-center gap-2 text-cyan-400">
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
         🔴 Live Real-Time Trading Terminal (Binance Futures)
+      </button>
+      <button id="tab-btn-funding" onclick="switchTab('funding')" class="tab-btn pb-3 text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+        ⚡ Negative Funding Radar
+        <span id="neg-funding-tab-badge" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">--</span>
       </button>
       <button id="tab-btn-backtest" onclick="switchTab('backtest')" class="tab-btn pb-3 text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
         📊 Historical Backtest Engine & Simulator ($500)
@@ -653,6 +658,120 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: LIVE NEGATIVE FUNDING RATE RADAR (CONTINUOUS 5s SCANNER) -->
+    <!-- ===================================================================== -->
+    <div id="tab-content-funding" class="space-y-6 hidden">
+
+      <!-- RADAR HEADER -->
+      <div class="bg-slate-900/90 border border-rose-500/30 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm md:text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+              ⚡ Live Negative Funding Rate Radar (All Binance USDT Perpetuals)
+            </h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Continuously scans every USDT perpetual every 5s. Coins flipping negative are caught instantly, and coins with <strong class="text-rose-300">increasing negative ratio</strong> rank serially at the top.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+            <span id="nf-scan-status" class="badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">LIVE SCANNING (5s)</span>
+            <span id="nf-scan-meta" class="badge bg-slate-800 text-slate-300 border border-slate-700">Scan #0 · --</span>
+          </div>
+        </div>
+
+        <!-- KPI SUMMARY CARDS -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Active Negative Coins</span>
+            <div id="nf-kpi-total" class="text-xl font-black text-rose-400 mt-0.5">--</div>
+            <span id="nf-kpi-universe" class="text-[10px] text-slate-500 font-mono">of -- USDT Pairs</span>
+          </div>
+          <div class="bg-slate-950/70 border border-rose-500/30 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Deepening Now (Ratio Rising)</span>
+            <div id="nf-kpi-deepening" class="text-xl font-black text-amber-400 mt-0.5">--</div>
+            <span class="text-[10px] text-amber-400/80">Prioritized at Top of List</span>
+          </div>
+          <div class="bg-slate-950/70 border border-cyan-500/30 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Newly Flipped Negative</span>
+            <div id="nf-kpi-new" class="text-xl font-black text-cyan-400 mt-0.5">--</div>
+            <span class="text-[10px] text-cyan-400/80">Caught in Last 3 Mins</span>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Most Extreme Negative</span>
+            <div id="nf-kpi-extreme" class="text-lg font-black text-white mt-0.5 font-mono">--</div>
+            <span id="nf-kpi-extreme-sub" class="text-[10px] text-rose-400 font-mono">--</span>
+          </div>
+        </div>
+
+        <!-- MOMENT-BY-MOMENT LIVE RADAR EVENT FEED -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+              Moment-by-Moment Radar Alerts (New Negative &amp; Deepening Spikes)
+            </span>
+            <span id="nf-events-count" class="text-[10px] font-mono text-slate-500">0 events</span>
+          </div>
+          <div id="nf-events-feed" class="max-h-32 overflow-y-auto space-y-1 font-mono text-[11px] text-slate-300 pr-1">
+            <div class="text-slate-500">Monitoring funding flips and deepening spikes in real time...</div>
+          </div>
+        </div>
+
+        <!-- FILTER & SORT CONTROLS -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="nf-search" type="text" placeholder="Search coin (e.g. ARK, BTC)..." oninput="renderNegativeFundingTable()"
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 w-52 font-mono" />
+            <select id="nf-sort-mode" onchange="renderNegativeFundingTable()"
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="smart">Sort: Smart Serial (Deepening First → Most Negative)</option>
+              <option value="most_negative">Sort: Most Negative Rate First</option>
+              <option value="fastest_delta">Sort: Fastest Deepening (Δ)</option>
+              <option value="volume">Sort: 24h Volume (High → Low)</option>
+            </select>
+            <select id="nf-min-vol" onchange="renderNegativeFundingTable()"
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="0">Vol: All Pairs</option>
+              <option value="1000000">Vol &gt; $1M</option>
+              <option value="10000000">Vol &gt; $10M</option>
+              <option value="50000000">Vol &gt; $50M</option>
+            </select>
+            <button id="nf-deepening-only-btn" onclick="toggleDeepeningOnly()"
+              class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-300 hover:border-rose-500/50 transition font-semibold">
+              🔥 Deepening Only: OFF
+            </button>
+          </div>
+          <span id="nf-showing-count" class="text-[11px] font-mono text-slate-400">Showing 0 coins</span>
+        </div>
+
+        <!-- SERIALIZED NEGATIVE FUNDING TABLE -->
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-950/90 border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                <th class="py-2.5 px-3">#</th>
+                <th class="py-2.5 px-3">Symbol</th>
+                <th class="py-2.5 px-3 text-right">Funding Rate</th>
+                <th class="py-2.5 px-3 text-right">Δ Scan / 1m</th>
+                <th class="py-2.5 px-3">Radar Status</th>
+                <th class="py-2.5 px-3 text-right">Mark / Basis</th>
+                <th class="py-2.5 px-3 text-right">24h Chg</th>
+                <th class="py-2.5 px-3 text-right">24h Vol</th>
+                <th class="py-2.5 px-3 text-right">Est. APR</th>
+                <th class="py-2.5 px-3 text-right">Next Funding</th>
+              </tr>
+            </thead>
+            <tbody id="nf-table-body" class="divide-y divide-slate-800/70 font-mono text-[11px]">
+              <tr><td colspan="10" class="py-6 text-center text-slate-500">Loading live negative funding radar...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -1349,23 +1468,29 @@
     function switchTab(tab) {
       const liveTab = document.getElementById("tab-content-live");
       const backtestTab = document.getElementById("tab-content-backtest");
+      const fundingTab = document.getElementById("tab-content-funding");
       const btnLive = document.getElementById("tab-btn-live");
       const btnBacktest = document.getElementById("tab-btn-backtest");
+      const btnFunding = document.getElementById("tab-btn-funding");
+
+      [liveTab, backtestTab, fundingTab].forEach(el => { if (el) el.classList.add("hidden"); });
+      [btnLive, backtestTab ? btnBacktest : null, btnFunding].forEach(btn => {
+        if (btn) {
+          btn.classList.remove("active", "text-cyan-400");
+          btn.classList.add("text-slate-400");
+        }
+      });
 
       if (tab === "live") {
-        liveTab.classList.remove("hidden");
-        backtestTab.classList.add("hidden");
-        btnLive.classList.add("active", "text-cyan-400");
-        btnLive.classList.remove("text-slate-400");
-        btnBacktest.classList.remove("active", "text-cyan-400");
-        btnBacktest.classList.add("text-slate-400");
+        if (liveTab) liveTab.classList.remove("hidden");
+        if (btnLive) { btnLive.classList.add("active", "text-cyan-400"); btnLive.classList.remove("text-slate-400"); }
+      } else if (tab === "funding") {
+        if (fundingTab) fundingTab.classList.remove("hidden");
+        if (btnFunding) { btnFunding.classList.add("active", "text-cyan-400"); btnFunding.classList.remove("text-slate-400"); }
+        refreshNegativeFunding();
       } else {
-        liveTab.classList.add("hidden");
-        backtestTab.classList.remove("hidden");
-        btnBacktest.classList.add("active", "text-cyan-400");
-        btnBacktest.classList.remove("text-slate-400");
-        btnLive.classList.remove("active", "text-cyan-400");
-        btnLive.classList.add("text-slate-400");
+        if (backtestTab) backtestTab.classList.remove("hidden");
+        if (btnBacktest) { btnBacktest.classList.add("active", "text-cyan-400"); btnBacktest.classList.remove("text-slate-400"); }
         drawEquityCurve();
         loadPerformanceReport();
       }
@@ -1519,10 +1644,165 @@
       });
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // NEGATIVE FUNDING RADAR — LIVE SCANNER & SERIAL RANKING
+    // ═══════════════════════════════════════════════════════════════
+    let LAST_NEG_FUNDING_DATA = null;
+    let NF_DEEPENING_ONLY = false;
+
+    function toggleDeepeningOnly() {
+      NF_DEEPENING_ONLY = !NF_DEEPENING_ONLY;
+      const btn = document.getElementById("nf-deepening-only-btn");
+      if (btn) {
+        if (NF_DEEPENING_ONLY) {
+          btn.textContent = "🔥 Deepening Only: ON";
+          btn.classList.add("bg-rose-500/20", "text-rose-300", "border-rose-500/50");
+          btn.classList.remove("bg-slate-950", "text-slate-300", "border-slate-700");
+        } else {
+          btn.textContent = "🔥 Deepening Only: OFF";
+          btn.classList.remove("bg-rose-500/20", "text-rose-300", "border-rose-500/50");
+          btn.classList.add("bg-slate-950", "text-slate-300", "border-slate-700");
+        }
+      }
+      renderNegativeFundingTable();
+    }
+
+    async function refreshNegativeFunding() {
+      try {
+        const endpoint = (window.location.protocol === 'file:' ? 'http://localhost:8080' : '') + '/api/negative-funding?t=' + Date.now();
+        const res = await fetch(endpoint);
+        if (!res.ok) return;
+        const data = await res.json();
+        LAST_NEG_FUNDING_DATA = data;
+
+        const tabBadge = document.getElementById("neg-funding-tab-badge");
+        if (tabBadge) tabBadge.textContent = data.negative_count ?? 0;
+
+        const statusEl = document.getElementById("nf-scan-status");
+        if (statusEl) statusEl.textContent = `LIVE SCANNING (${data.scan_interval_s || 5}s)`;
+        const metaEl = document.getElementById("nf-scan-meta");
+        if (metaEl) metaEl.textContent = `Scan #${data.scan_count || 0} · ${data.last_scan_utc || '--'} · ${data.source || 'Binance'}`;
+
+        const kpiTotal = document.getElementById("nf-kpi-total");
+        if (kpiTotal) kpiTotal.textContent = data.negative_count ?? 0;
+        const kpiUniv = document.getElementById("nf-kpi-universe");
+        if (kpiUniv) kpiUniv.textContent = `of ${data.total_usdt_pairs || 0} USDT Pairs`;
+        const kpiDeep = document.getElementById("nf-kpi-deepening");
+        if (kpiDeep) kpiDeep.textContent = data.deepening_count ?? 0;
+        const kpiNew = document.getElementById("nf-kpi-new");
+        if (kpiNew) kpiNew.textContent = data.new_negative_count ?? 0;
+
+        const items = data.items || [];
+        const extreme = items.length ? items.reduce((a, b) => (b.rate_pct < a.rate_pct ? b : a), items[0]) : null;
+        const kpiExt = document.getElementById("nf-kpi-extreme");
+        const kpiExtSub = document.getElementById("nf-kpi-extreme-sub");
+        if (kpiExt && extreme) {
+          kpiExt.textContent = extreme.symbol;
+          if (kpiExtSub) kpiExtSub.textContent = `${extreme.rate_pct.toFixed(4)}% (APR ${extreme.apr_pct}%)`;
+        }
+
+        // Render live moment-by-moment events feed
+        const evFeed = document.getElementById("nf-events-feed");
+        const evCount = document.getElementById("nf-events-count");
+        const events = data.events || [];
+        if (evCount) evCount.textContent = `${events.length} events`;
+        if (evFeed) {
+          if (!events.length) {
+            evFeed.innerHTML = `<div class="text-slate-500">Scanning every 5s — new negative flips &amp; deepening spikes will appear here instantly...</div>`;
+          } else {
+            evFeed.innerHTML = events.slice(0, 20).map(ev => {
+              const isNew = ev.type === "NEW_NEGATIVE";
+              const cls = isNew ? "text-cyan-300 bg-cyan-500/10 border-cyan-500/20" : "text-rose-300 bg-rose-500/10 border-rose-500/20";
+              const icon = isNew ? "🚨" : "📉";
+              return `<div class="px-2 py-1 rounded border ${cls} flex items-center justify-between gap-2">
+                <span>${icon} ${escapeHtml(ev.msg || '')}</span>
+                <span class="text-[10px] text-slate-400 shrink-0">${ev.time_utc || ''}</span>
+              </div>`;
+            }).join("");
+          }
+        }
+
+        renderNegativeFundingTable();
+      } catch (e) {
+        // Silent retry on next interval
+      }
+    }
+
+    function renderNegativeFundingTable() {
+      const tbody = document.getElementById("nf-table-body");
+      if (!tbody || !LAST_NEG_FUNDING_DATA) return;
+
+      const q = (document.getElementById("nf-search")?.value || "").trim().toUpperCase();
+      const sortMode = document.getElementById("nf-sort-mode")?.value || "smart";
+      const minVol = parseFloat(document.getElementById("nf-min-vol")?.value || "0");
+
+      let rows = (LAST_NEG_FUNDING_DATA.items || []).slice();
+      if (q) rows = rows.filter(r => r.symbol.includes(q));
+      if (minVol > 0) rows = rows.filter(r => (r.volume_24h_usdt || 0) >= minVol);
+      if (NF_DEEPENING_ONLY) rows = rows.filter(r => r.trend === "DEEPENING" || r.is_new);
+
+      if (sortMode === "most_negative") {
+        rows.sort((a, b) => a.rate_pct - b.rate_pct);
+      } else if (sortMode === "fastest_delta") {
+        rows.sort((a, b) => (a.delta_1m_pct - b.delta_1m_pct) || (a.rate_pct - b.rate_pct));
+      } else if (sortMode === "volume") {
+        rows.sort((a, b) => b.volume_24h_usdt - a.volume_24h_usdt);
+      } else {
+        // Smart Serial: Deepening (tier 0) -> Newly Negative (tier 1) -> Steady/Easing (tier 2), ordered by most negative
+        rows.sort((a, b) => (a.priority_tier - b.priority_tier) || (a.rate_pct - b.rate_pct));
+      }
+
+      const showEl = document.getElementById("nf-showing-count");
+      if (showEl) showEl.textContent = `Showing ${rows.length} negative funding coins`;
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-slate-500">No negative funding coins match the current filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((r, idx) => {
+        const isDeep = r.trend === "DEEPENING";
+        const rowBg = isDeep ? "bg-rose-950/25 hover:bg-rose-950/40" : (r.is_new ? "bg-cyan-950/20 hover:bg-cyan-950/35" : "hover:bg-slate-800/40");
+        const deltaStr = `${r.delta_prev_pct >= 0 ? "+" : ""}${r.delta_prev_pct.toFixed(4)}%`;
+        const delta1mStr = `${r.delta_1m_pct >= 0 ? "+" : ""}${r.delta_1m_pct.toFixed(4)}%`;
+        const deltaCls = r.delta_prev_pct < 0 || r.delta_1m_pct < 0 ? "text-rose-400 font-bold" : (r.delta_prev_pct > 0 ? "text-emerald-400" : "text-slate-400");
+
+        let statusBadge = `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">● STEADY</span>`;
+        if (isDeep) {
+          const streakTxt = r.deepening_streak > 1 ? ` x${r.deepening_streak}` : "";
+          statusBadge = `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">🔥 DEEPENING${streakTxt}</span>`;
+        } else if (r.is_new) {
+          statusBadge = `<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] font-bold">🆕 JUST STARTED</span>`;
+        } else if (r.trend === "EASING") {
+          statusBadge = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">↗ EASING</span>`;
+        }
+
+        const chgCls = r.change_24h_pct >= 0 ? "text-emerald-400" : "text-rose-400";
+        const volM = r.volume_24h_usdt >= 1e9 ? `$${(r.volume_24h_usdt / 1e9).toFixed(2)}B` : `$${(r.volume_24h_usdt / 1e6).toFixed(2)}M`;
+        const markStr = r.mark_price < 1 ? r.mark_price.toFixed(5) : r.mark_price.toFixed(2);
+        const basisCls = r.basis_pct < 0 ? "text-rose-400" : "text-emerald-400";
+
+        return `<tr class="${rowBg} transition">
+          <td class="py-2 px-3 text-slate-400 font-bold">${idx + 1}</td>
+          <td class="py-2 px-3 font-bold text-white">${r.symbol}</td>
+          <td class="py-2 px-3 text-right font-black text-rose-400">${r.rate_pct.toFixed(4)}%</td>
+          <td class="py-2 px-3 text-right ${deltaCls}">${deltaStr} <span class="text-slate-500 text-[10px]">(${delta1mStr})</span></td>
+          <td class="py-2 px-3">${statusBadge}</td>
+          <td class="py-2 px-3 text-right text-slate-200">$${markStr} <span class="${basisCls} text-[10px]">(${r.basis_pct >= 0 ? "+" : ""}${r.basis_pct.toFixed(2)}%)</span></td>
+          <td class="py-2 px-3 text-right ${chgCls}">${r.change_24h_pct >= 0 ? "+" : ""}${r.change_24h_pct.toFixed(2)}%</td>
+          <td class="py-2 px-3 text-right text-slate-300">${volM}</td>
+          <td class="py-2 px-3 text-right text-amber-300">${r.apr_pct.toFixed(1)}%</td>
+          <td class="py-2 px-3 text-right text-slate-400">${r.countdown}</td>
+        </tr>`;
+      }).join("");
+    }
+
     window.onload = function() {
       renderLiveView(INITIAL_LIVE_SNAPSHOT);
       refreshData();
+      refreshNegativeFunding();
       setInterval(refreshData, 2000);
+      setInterval(refreshNegativeFunding, 3000);
     };
   </script>
 

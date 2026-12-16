@@ -15,6 +15,7 @@ import urllib.parse
 import threading
 import requests
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from negative_funding_radar import NegativeFundingRadar
 
 API_KEY = os.environ.get("BINANCE_API_KEY", "iJ35G0Rsox6fnJ2NRFqgxLHX1v4RbjcPuld22s3IoWZ3XQvAupXk2NkddolGMQjy")
 API_SECRET = os.environ.get("BINANCE_API_SECRET", "7lka4R7YfYeBXXIoKc8vC0Smb5THDJGUYU0LfGHorL5KgF67OZb1i77TmmqRX1mG").encode("utf-8")
@@ -42,6 +43,8 @@ SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "TRT-Web-Server-v8.0"})
 if BINANCE_PROXY:
     SESSION.proxies = {"http": BINANCE_PROXY, "https": BINANCE_PROXY}
+
+NEG_FUNDING_RADAR = NegativeFundingRadar(scan_interval=5.0, proxy=BINANCE_PROXY)
 
 def _binance_signed_get(path: str, params: dict = None) -> dict:
     """Signed GET to Binance Futures Testnet."""
@@ -1364,6 +1367,16 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
+        elif clean_path.startswith("/api/negative-funding"):
+            data = NEG_FUNDING_RADAR.get_snapshot()
+            payload = json.dumps(data).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
         return super().do_GET()
 
     def do_POST(self):
@@ -1453,9 +1466,11 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
 
 def run_server():
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    NEG_FUNDING_RADAR.start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), RealTimeRequestHandler)
     print(f"🚀 [REAL-TIME WEB SERVER] Running at http://localhost:{PORT} (Multi-Threaded)")
     print(f"   API Endpoint: http://localhost:{PORT}/api/live")
+    print(f"   Funding Radar: http://localhost:{PORT}/api/negative-funding")
     print(f"   Chat Bot API: http://localhost:{PORT}/api/chat")
     print(f"   Chat Password: {'*' * len(CHAT_PASSWORD)} (Set CHAT_PASSWORD env var to change)")
     server.serve_forever()
