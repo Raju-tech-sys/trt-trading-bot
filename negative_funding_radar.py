@@ -238,6 +238,7 @@ class NegativeFundingRadar:
                     "trend": trend,
                     "deepening_streak": streak,
                     "is_new": is_new,
+                    "first_neg_ts": round(first_ts, 3) if first_ts else 0,
                     "priority_tier": tier,
                     "mark_price": mark_p,
                     "index_price": index_p,

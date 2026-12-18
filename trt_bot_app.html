@@ -732,6 +732,7 @@
             <select id="nf-sort-mode" onchange="renderNegativeFundingTable()"
               class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
               <option value="smart">Sort: Smart Serial (Deepening First → Most Negative)</option>
+              <option value="just_started">Sort: 🆕 Just Started Negative First (Newest Flip)</option>
               <option value="most_negative">Sort: Most Negative Rate First</option>
               <option value="fastest_delta">Sort: Fastest Deepening (Δ)</option>
               <option value="volume">Sort: 24h Volume (High → Low)</option>
@@ -1819,7 +1820,9 @@
       if (minVol > 0) rows = rows.filter(r => (r.volume_24h_usdt || 0) >= minVol);
       if (NF_DEEPENING_ONLY) rows = rows.filter(r => r.trend === "DEEPENING" || r.is_new);
 
-      if (sortMode === "most_negative") {
+      if (sortMode === "just_started") {
+        rows.sort((a, b) => (Number(b.is_new) - Number(a.is_new)) || ((b.first_neg_ts || 0) - (a.first_neg_ts || 0)) || (b.rate_pct - a.rate_pct));
+      } else if (sortMode === "most_negative") {
         rows.sort((a, b) => a.rate_pct - b.rate_pct);
       } else if (sortMode === "fastest_delta") {
         rows.sort((a, b) => (a.delta_1m_pct - b.delta_1m_pct) || (a.rate_pct - b.rate_pct));
