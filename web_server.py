@@ -1403,6 +1403,7 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
                     "mode": b_cfg.mode.value,
                     "read_only": b_cfg.read_only,
                     "version": b_cfg.version,
+                    "storage_backend": b_db.storage_backend,
                     "daily": build_period_analytics(b_db, days=1),
                     "monthly": build_period_analytics(b_db, days=30),
                     "bengali_daily_report": generate_bengali_daily_report(b_db),

@@ -24,6 +24,21 @@ EXPECTED_TABLES = {
 }
 
 
+def test_resolve_database_url_prefers_cloud_postgres(monkeypatch):
+    from brain.memory.database import resolve_database_url
+
+    monkeypatch.setenv("BRAIN_DATABASE_URL", "postgres://user:pass@ep-cool.neon.tech/tr_brain?sslmode=require")
+    url, backend = resolve_database_url("database/tr_brain.db")
+    assert url.startswith("postgresql://user:pass@ep-cool.neon.tech/tr_brain")
+    assert backend == "CLOUD_POSTGRES"
+
+    monkeypatch.delenv("BRAIN_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    url2, backend2 = resolve_database_url(":memory:")
+    assert url2 == "sqlite:///:memory:"
+    assert backend2 == "MEMORY_SQLITE"
+
+
 def test_all_14_tables_created(tmp_path):
     db_file = tmp_path / "tr_brain.db"
     db = DatabaseManager(str(db_file))
