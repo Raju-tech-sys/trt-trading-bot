@@ -1638,30 +1638,53 @@
       }
     }
 
-    // Polling logic: tries localhost API or relative endpoint on cloud
+    // Polling logic: tries localhost API or relative endpoint on cloud (flicker-free diffed updates)
+    let LAST_LIVE_JSON = "";
+    let LAST_CONN_STATE = "";
+    let ACTIVE_TAB = "live";
+
+    function setHtmlIfChanged(el, html) {
+      if (!el) return;
+      if (el.dataset.lastHtml === html) return;
+      el.dataset.lastHtml = html;
+      el.innerHTML = html;
+    }
+
     async function refreshData() {
       try {
         const endpoint = (window.location.protocol === 'file:' ? 'http://localhost:8080' : '') + '/api/live?t=' + Date.now();
         const res = await fetch(endpoint);
         if (res.ok) {
           const liveData = await res.json();
-          renderLiveView(liveData);
-          document.getElementById("connection-badge").innerHTML = `
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-            <span class="font-bold text-emerald-400">BINANCE 100% REAL LIVE (HTTP API)</span>
-            <span id="sync-time" class="text-[11px] text-slate-400">Syncing (2s)...</span>
-          `;
+          const sigObj = Object.assign({}, liveData, { timestamp: "" });
+          const jsonKey = JSON.stringify(sigObj);
+          if (jsonKey !== LAST_LIVE_JSON) {
+            LAST_LIVE_JSON = jsonKey;
+            renderLiveView(liveData);
+          }
+          if (LAST_CONN_STATE !== "ONLINE") {
+            LAST_CONN_STATE = "ONLINE";
+            document.getElementById("connection-badge").innerHTML = `
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+              <span class="font-bold text-emerald-400">BINANCE 100% REAL LIVE (HTTP API)</span>
+              <span id="sync-time" class="text-[11px] text-slate-400">Live Sync</span>
+            `;
+          }
           return;
         }
       } catch (e) {
-        document.getElementById("connection-badge").innerHTML = `
-          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span class="font-bold text-amber-400">RECONNECTING TO LIVE SERVER</span>
-        `;
+        if (LAST_CONN_STATE !== "RECONNECTING") {
+          LAST_CONN_STATE = "RECONNECTING";
+          document.getElementById("connection-badge").innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span class="font-bold text-amber-400">RECONNECTING TO LIVE SERVER</span>
+          `;
+        }
       }
     }
 
     function switchTab(tab) {
+      ACTIVE_TAB = tab;
       const liveTab = document.getElementById("tab-content-live");
       const backtestTab = document.getElementById("tab-content-backtest");
       const fundingTab = document.getElementById("tab-content-funding");
@@ -1910,9 +1933,9 @@
         if (evCount) evCount.textContent = `${events.length} events`;
         if (evFeed) {
           if (!events.length) {
-            evFeed.innerHTML = `<div class="text-slate-500">Scanning every 5s — new negative flips &amp; deepening spikes will appear here instantly...</div>`;
+            setHtmlIfChanged(evFeed, `<div class="text-slate-500">Scanning every 5s — new negative flips &amp; deepening spikes will appear here instantly...</div>`);
           } else {
-            evFeed.innerHTML = events.slice(0, 20).map(ev => {
+            setHtmlIfChanged(evFeed, events.slice(0, 20).map(ev => {
               const isNew = ev.type === "NEW_NEGATIVE";
               const cls = isNew ? "text-cyan-300 bg-cyan-500/10 border-cyan-500/20" : "text-rose-300 bg-rose-500/10 border-rose-500/20";
               const icon = isNew ? "🚨" : "📉";
@@ -1920,7 +1943,7 @@
                 <span>${icon} ${escapeHtml(ev.msg || '')}</span>
                 <span class="text-[10px] text-slate-400 shrink-0">${ev.time_utc || ''}</span>
               </div>`;
-            }).join("");
+            }).join(""));
           }
         }
 
@@ -1960,11 +1983,11 @@
       if (showEl) showEl.textContent = `Showing ${rows.length} negative funding coins`;
 
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-slate-500">No negative funding coins match the current filter.</td></tr>`;
+        setHtmlIfChanged(tbody, `<tr><td colspan="10" class="py-6 text-center text-slate-500">No negative funding coins match the current filter.</td></tr>`);
         return;
       }
 
-      tbody.innerHTML = rows.map((r, idx) => {
+      setHtmlIfChanged(tbody, rows.map((r, idx) => {
         const isDeep = r.trend === "DEEPENING";
         const rowBg = isDeep ? "bg-rose-950/25 hover:bg-rose-950/40" : (r.is_new ? "bg-cyan-950/20 hover:bg-cyan-950/35" : "hover:bg-slate-800/40");
         const deltaStr = `${r.delta_prev_pct >= 0 ? "+" : ""}${r.delta_prev_pct.toFixed(4)}%`;
@@ -2001,7 +2024,7 @@
           <td class="py-2 px-3 text-right text-amber-300">${r.apr_pct.toFixed(1)}%</td>
           <td class="py-2 px-3 text-right text-slate-400">${r.countdown}</td>
         </tr>`;
-      }).join("");
+      }).join(""));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -2390,9 +2413,9 @@
         const sigBody = document.getElementById("brain-signals-tbody");
         const sigs = d.recent_signals || [];
         if (!sigs.length) {
-          sigBody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-500">Waiting for next V10 signal cycle...</td></tr>`;
+          setHtmlIfChanged(sigBody, `<tr><td colspan="5" class="py-4 text-center text-slate-500">Waiting for next V10 signal cycle...</td></tr>`);
         } else {
-          sigBody.innerHTML = sigs.map(s => {
+          setHtmlIfChanged(sigBody, sigs.map(s => {
             const stCls = s.accepted ? "text-emerald-400" : "text-amber-400";
             const stTxt = s.accepted ? "✅ ACCEPTED" : `⏭ ${escapeHtml(s.rejection_reason || 'REJECTED')}`;
             return `<tr class="hover:bg-slate-800/40">
@@ -2402,22 +2425,22 @@
               <td class="py-1.5 pr-2 text-cyan-300">${s.quality_score ?? '--'}</td>
               <td class="py-1.5 ${stCls}">${stTxt}</td>
             </tr>`;
-          }).join("");
+          }).join(""));
         }
 
         const misBody = document.getElementById("brain-mistakes-tbody");
         const mists = d.recent_mistakes || [];
         if (!mists.length) {
-          misBody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-slate-500">No mistakes or findings recorded yet.</td></tr>`;
+          setHtmlIfChanged(misBody, `<tr><td colspan="3" class="py-4 text-center text-slate-500">No mistakes or findings recorded yet.</td></tr>`);
         } else {
-          misBody.innerHTML = mists.map(x => {
+          setHtmlIfChanged(misBody, mists.map(x => {
             const catCls = x.category === "CONFIRMED_ERROR" ? "text-rose-400 font-bold" : (x.category === "RESEARCH_HYPOTHESIS" ? "text-cyan-300" : "text-amber-300");
             return `<tr class="hover:bg-slate-800/40">
               <td class="py-1.5 pr-2 font-bold text-white">${x.error_code}</td>
               <td class="py-1.5 pr-2 ${catCls}">${x.category}</td>
               <td class="py-1.5 text-slate-300">${escapeHtml(x.description || '')}</td>
             </tr>`;
-          }).join("");
+          }).join(""));
         }
       } catch (e) {}
     }
@@ -2427,14 +2450,18 @@
       refreshData();
       refreshNegativeFunding();
       refreshBrainData();
-      setInterval(refreshData, 2000);
       setInterval(() => {
-        refreshNegativeFunding();
+        if (ACTIVE_TAB === "live") refreshData();
+      }, 3000);
+      setInterval(() => {
+        if (ACTIVE_TAB === "funding" || NF_MODAL_SYMBOL) refreshNegativeFunding();
         if (NF_MODAL_SYMBOL && (NF_CHART_MODE === "live" || NF_CHART_MODE === "1m" || NF_CHART_MODE === "5m")) {
           fetchFundingChartData(NF_MODAL_SYMBOL);
         }
-      }, 3000);
-      setInterval(refreshBrainData, 10000);
+      }, 4000);
+      setInterval(() => {
+        if (ACTIVE_TAB === "brain") refreshBrainData();
+      }, 10000);
     };
   </script>
 
