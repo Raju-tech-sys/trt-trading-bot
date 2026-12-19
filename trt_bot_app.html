@@ -141,6 +141,11 @@
         ⚡ Negative Funding Radar
         <span id="neg-funding-tab-badge" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">--</span>
       </button>
+      <button id="tab-btn-brain" onclick="switchTab('brain')" class="tab-btn pb-3 text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span>
+        🧠 AI Brain &amp; Reports
+        <span id="brain-tab-badge" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">OBSERVER</span>
+      </button>
       <button id="tab-btn-backtest" onclick="switchTab('backtest')" class="tab-btn pb-3 text-slate-400 hover:text-slate-200 transition flex items-center gap-2">
         📊 Historical Backtest Engine & Simulator ($500)
       </button>
@@ -856,6 +861,118 @@
       </div>
     </div>
 
+    <!-- ===================================================================== -->
+    <!-- TAB 4: AI BRAIN & REPORTS (CLOUD POSTGRESQL + READ-ONLY OBSERVER) -->
+    <!-- ===================================================================== -->
+    <div id="tab-content-brain" class="space-y-6 hidden">
+      <div class="bg-slate-900/90 border border-purple-500/30 rounded-2xl p-4 md:p-5 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm md:text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-400 animate-ping"></span>
+              🧠 T.R Technology AI Brain &amp; Diagnostics
+            </h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Permanent Cloud Memory (Neon PostgreSQL) · Records every signal, trade autopsy, MFE/MAE, 180m post-exit recovery &amp; mistakes without touching strategy rules.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+            <span id="brain-mode-badge" class="badge bg-purple-500/20 text-purple-300 border border-purple-500/40">MODE: OBSERVER (READ-ONLY)</span>
+            <span id="brain-db-badge" class="badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">DB: --</span>
+            <button onclick="refreshBrainData()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <!-- KPI CARDS (30D) -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Signals Recorded (30d)</span>
+            <div id="brain-kpi-signals" class="text-xl font-black text-cyan-400 mt-0.5">0</div>
+            <span id="brain-kpi-signals-sub" class="text-[10px] text-slate-500 font-mono">Acc: 0 | Rej: 0</span>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Tracked Trades (30d)</span>
+            <div id="brain-kpi-trades" class="text-xl font-black text-white mt-0.5">0</div>
+            <span id="brain-kpi-trades-sub" class="text-[10px] text-slate-400 font-mono">Open: 0 | Win Rate: 0%</span>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Brain Net PnL (30d)</span>
+            <div id="brain-kpi-pnl" class="text-xl font-black text-emerald-400 mt-0.5">$0.00</div>
+            <span class="text-[10px] text-slate-500 font-mono">Closed Trades Only</span>
+          </div>
+          <div class="bg-slate-950/70 border border-rose-500/20 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Confirmed Mistakes</span>
+            <div id="brain-kpi-mistakes" class="text-xl font-black text-rose-400 mt-0.5">0</div>
+            <span class="text-[10px] text-slate-500 font-mono">Rule Violations Only</span>
+          </div>
+          <div class="bg-slate-950/70 border border-amber-500/20 rounded-xl p-3.5">
+            <span class="text-[11px] text-slate-400">Post-Exit TP1 Recovery</span>
+            <div id="brain-kpi-recovery" class="text-xl font-black text-amber-400 mt-0.5">0 / 0</div>
+            <span class="text-[10px] text-slate-500 font-mono">180m Observation Window</span>
+          </div>
+        </div>
+
+        <!-- BENGALI DAILY & WEEKLY REPORTS -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+            <div class="text-xs font-bold text-cyan-300 uppercase tracking-wider">📅 বাংলা দৈনিক রিপোর্ট (Last 24h)</div>
+            <pre id="brain-bengali-daily" class="text-xs text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">Loading...</pre>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
+            <div class="text-xs font-bold text-purple-300 uppercase tracking-wider">📊 বাংলা সাপ্তাহিক রিপোর্ট (Last 7 Days)</div>
+            <pre id="brain-bengali-weekly" class="text-xs text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">Loading...</pre>
+          </div>
+        </div>
+
+        <!-- RECENT SIGNALS & MISTAKE INTELLIGENCE -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-white uppercase tracking-wider">📡 Recent Signals (Accepted &amp; Rejected)</h3>
+              <span class="text-[10px] font-mono text-slate-500">Last 15</span>
+            </div>
+            <div class="overflow-x-auto max-h-64 overflow-y-auto">
+              <table class="w-full text-left text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-800 text-slate-400">
+                    <th class="py-1.5 pr-2">Time</th>
+                    <th class="py-1.5 pr-2">Symbol</th>
+                    <th class="py-1.5 pr-2">Dir</th>
+                    <th class="py-1.5 pr-2">Score</th>
+                    <th class="py-1.5">Status / Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="brain-signals-tbody" class="divide-y divide-slate-800/60">
+                  <tr><td colspan="5" class="py-4 text-center text-slate-500">Waiting for V10 signal cycle...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-white uppercase tracking-wider">🔍 Mistake Intelligence &amp; Post-Exit Recovery</h3>
+              <span class="text-[10px] font-mono text-slate-500">Last 15</span>
+            </div>
+            <div class="overflow-x-auto max-h-64 overflow-y-auto">
+              <table class="w-full text-left text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-800 text-slate-400">
+                    <th class="py-1.5 pr-2">Code</th>
+                    <th class="py-1.5 pr-2">Category</th>
+                    <th class="py-1.5">Finding</th>
+                  </tr>
+                </thead>
+                <tbody id="brain-mistakes-tbody" class="divide-y divide-slate-800/60">
+                  <tr><td colspan="3" class="py-4 text-center text-slate-500">No mistakes or findings recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <!-- EMBEDDED REAL-TIME DATA SNAPSHOT -->
@@ -1548,12 +1665,14 @@
       const liveTab = document.getElementById("tab-content-live");
       const backtestTab = document.getElementById("tab-content-backtest");
       const fundingTab = document.getElementById("tab-content-funding");
+      const brainTab = document.getElementById("tab-content-brain");
       const btnLive = document.getElementById("tab-btn-live");
       const btnBacktest = document.getElementById("tab-btn-backtest");
       const btnFunding = document.getElementById("tab-btn-funding");
+      const btnBrain = document.getElementById("tab-btn-brain");
 
-      [liveTab, backtestTab, fundingTab].forEach(el => { if (el) el.classList.add("hidden"); });
-      [btnLive, backtestTab ? btnBacktest : null, btnFunding].forEach(btn => {
+      [liveTab, backtestTab, fundingTab, brainTab].forEach(el => { if (el) el.classList.add("hidden"); });
+      [btnLive, btnBacktest, btnFunding, btnBrain].forEach(btn => {
         if (btn) {
           btn.classList.remove("active", "text-cyan-400");
           btn.classList.add("text-slate-400");
@@ -1567,6 +1686,10 @@
         if (fundingTab) fundingTab.classList.remove("hidden");
         if (btnFunding) { btnFunding.classList.add("active", "text-cyan-400"); btnFunding.classList.remove("text-slate-400"); }
         refreshNegativeFunding();
+      } else if (tab === "brain") {
+        if (brainTab) brainTab.classList.remove("hidden");
+        if (btnBrain) { btnBrain.classList.add("active", "text-cyan-400"); btnBrain.classList.remove("text-slate-400"); }
+        refreshBrainData();
       } else {
         if (backtestTab) backtestTab.classList.remove("hidden");
         if (btnBacktest) { btnBacktest.classList.add("active", "text-cyan-400"); btnBacktest.classList.remove("text-slate-400"); }
@@ -2233,10 +2356,77 @@
       if (e.key === "Escape" && NF_MODAL_SYMBOL) closeFundingChart();
     });
 
+    async function refreshBrainData() {
+      try {
+        const base = window.location.protocol === 'file:' ? 'http://localhost:8080' : '';
+        const res = await fetch(`${base}/api/brain?t=${Date.now()}`);
+        if (!res.ok) return;
+        const d = await res.json();
+
+        const modeBadge = document.getElementById("brain-mode-badge");
+        if (modeBadge) modeBadge.textContent = `MODE: ${d.mode || 'OBSERVER'}${d.read_only ? ' (READ-ONLY)' : ''}`;
+        const tabBadge = document.getElementById("brain-tab-badge");
+        if (tabBadge) tabBadge.textContent = d.mode || "OBSERVER";
+        const dbBadge = document.getElementById("brain-db-badge");
+        if (dbBadge) dbBadge.textContent = `DB: ${d.storage_backend || '--'}`;
+
+        const m = d.monthly || {};
+        document.getElementById("brain-kpi-signals").textContent = m.signals_total ?? 0;
+        document.getElementById("brain-kpi-signals-sub").textContent = `Acc: ${m.signals_accepted ?? 0} | Rej: ${m.signals_rejected ?? 0}`;
+        document.getElementById("brain-kpi-trades").textContent = m.trades_closed ?? 0;
+        document.getElementById("brain-kpi-trades-sub").textContent = `Open: ${m.trades_open ?? 0} | Win Rate: ${m.win_rate_pct ?? 0}%`;
+
+        const pnlEl = document.getElementById("brain-kpi-pnl");
+        const netPnl = m.net_pnl_usdt ?? 0;
+        pnlEl.textContent = `${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)}`;
+        pnlEl.className = `text-xl font-black mt-0.5 ${netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        document.getElementById("brain-kpi-mistakes").textContent = m.confirmed_errors_count ?? 0;
+        document.getElementById("brain-kpi-recovery").textContent = `${m.post_exit_recovered_tp1 ?? 0} / ${m.post_exit_watched ?? 0}`;
+
+        document.getElementById("brain-bengali-daily").textContent = d.bengali_daily_report || "No daily report yet.";
+        document.getElementById("brain-bengali-weekly").textContent = d.bengali_weekly_report || "No weekly report yet.";
+
+        const sigBody = document.getElementById("brain-signals-tbody");
+        const sigs = d.recent_signals || [];
+        if (!sigs.length) {
+          sigBody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-500">Waiting for next V10 signal cycle...</td></tr>`;
+        } else {
+          sigBody.innerHTML = sigs.map(s => {
+            const stCls = s.accepted ? "text-emerald-400" : "text-amber-400";
+            const stTxt = s.accepted ? "✅ ACCEPTED" : `⏭ ${escapeHtml(s.rejection_reason || 'REJECTED')}`;
+            return `<tr class="hover:bg-slate-800/40">
+              <td class="py-1.5 pr-2 text-slate-400">${s.time_utc}</td>
+              <td class="py-1.5 pr-2 font-bold text-white">${s.symbol}</td>
+              <td class="py-1.5 pr-2 ${s.direction === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${s.direction}</td>
+              <td class="py-1.5 pr-2 text-cyan-300">${s.quality_score ?? '--'}</td>
+              <td class="py-1.5 ${stCls}">${stTxt}</td>
+            </tr>`;
+          }).join("");
+        }
+
+        const misBody = document.getElementById("brain-mistakes-tbody");
+        const mists = d.recent_mistakes || [];
+        if (!mists.length) {
+          misBody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-slate-500">No mistakes or findings recorded yet.</td></tr>`;
+        } else {
+          misBody.innerHTML = mists.map(x => {
+            const catCls = x.category === "CONFIRMED_ERROR" ? "text-rose-400 font-bold" : (x.category === "RESEARCH_HYPOTHESIS" ? "text-cyan-300" : "text-amber-300");
+            return `<tr class="hover:bg-slate-800/40">
+              <td class="py-1.5 pr-2 font-bold text-white">${x.error_code}</td>
+              <td class="py-1.5 pr-2 ${catCls}">${x.category}</td>
+              <td class="py-1.5 text-slate-300">${escapeHtml(x.description || '')}</td>
+            </tr>`;
+          }).join("");
+        }
+      } catch (e) {}
+    }
+
     window.onload = function() {
       renderLiveView(INITIAL_LIVE_SNAPSHOT);
       refreshData();
       refreshNegativeFunding();
+      refreshBrainData();
       setInterval(refreshData, 2000);
       setInterval(() => {
         refreshNegativeFunding();
@@ -2244,6 +2434,7 @@
           fetchFundingChartData(NF_MODAL_SYMBOL);
         }
       }, 3000);
+      setInterval(refreshBrainData, 10000);
     };
   </script>
 

@@ -1392,12 +1392,31 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
 
         elif clean_path.startswith("/api/brain"):
             try:
+                from sqlalchemy import select
                 from brain.config import BrainConfig
                 from brain.memory.database import DatabaseManager
-                from brain.reporting.daily_report import build_period_analytics, generate_bengali_daily_report
+                from brain.memory.models import (
+                    DetectedMistakeRecord,
+                    PostExitObservationRecord,
+                    SignalRecord,
+                    TradeRecord,
+                )
+                from brain.reporting.daily_report import (
+                    build_period_analytics,
+                    generate_bengali_daily_report,
+                    generate_bengali_weekly_report,
+                )
+
                 b_cfg = BrainConfig.from_yaml()
                 b_db = DatabaseManager(os.path.join(DIR_PATH, b_cfg.database.path))
                 b_db.init_db()
+
+                with b_db.session_scope() as s:
+                    sigs = list(s.execute(select(SignalRecord).order_by(SignalRecord.timestamp_utc.desc()).limit(15)).scalars().all())
+                    trs = list(s.execute(select(TradeRecord).order_by(TradeRecord.opened_at_utc.desc()).limit(15)).scalars().all())
+                    mists = list(s.execute(select(DetectedMistakeRecord).order_by(DetectedMistakeRecord.detected_at_utc.desc()).limit(15)).scalars().all())
+                    pexs = list(s.execute(select(PostExitObservationRecord).order_by(PostExitObservationRecord.exit_time_utc.desc()).limit(10)).scalars().all())
+
                 data = {
                     "status": "ONLINE",
                     "mode": b_cfg.mode.value,
@@ -1407,6 +1426,61 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
                     "daily": build_period_analytics(b_db, days=1),
                     "monthly": build_period_analytics(b_db, days=30),
                     "bengali_daily_report": generate_bengali_daily_report(b_db),
+                    "bengali_weekly_report": generate_bengali_weekly_report(b_db),
+                    "recent_signals": [
+                        {
+                            "signal_id": x.signal_id,
+                            "symbol": x.symbol,
+                            "module": x.module,
+                            "direction": x.direction,
+                            "entry_price": x.entry_price,
+                            "quality_score": x.quality_score,
+                            "accepted": x.accepted,
+                            "rejection_reason": x.rejection_reason,
+                            "time_utc": x.timestamp_utc.strftime("%m/%d %H:%M") if x.timestamp_utc else "--",
+                        }
+                        for x in sigs
+                    ],
+                    "recent_trades": [
+                        {
+                            "trade_id": t.trade_id,
+                            "symbol": t.symbol,
+                            "direction": t.direction,
+                            "status": t.status,
+                            "actual_entry_price": t.actual_entry_price,
+                            "initial_sl_price": t.initial_sl_price,
+                            "exit_reason": t.exit_reason or "OPEN",
+                            "net_pnl": t.net_pnl,
+                            "net_result_r": t.net_result_r,
+                            "opened_utc": t.opened_at_utc.strftime("%m/%d %H:%M") if t.opened_at_utc else "--",
+                        }
+                        for t in trs
+                    ],
+                    "recent_mistakes": [
+                        {
+                            "error_code": m.error_code,
+                            "trade_id": m.trade_id,
+                            "category": m.category,
+                            "severity": m.severity,
+                            "description": m.description,
+                            "observed_value": m.observed_value,
+                            "time_utc": m.detected_at_utc.strftime("%m/%d %H:%M") if m.detected_at_utc else "--",
+                        }
+                        for m in mists
+                    ],
+                    "recent_post_exits": [
+                        {
+                            "trade_id": p.trade_id,
+                            "symbol": p.symbol,
+                            "direction": p.direction,
+                            "is_complete": p.is_complete,
+                            "returned_to_entry": p.returned_to_entry,
+                            "reached_tp1": p.reached_tp1,
+                            "reached_tp2": p.reached_tp2,
+                            "post_exit_mfe_r": p.post_exit_mfe_r,
+                        }
+                        for p in pexs
+                    ],
                 }
             except Exception as e:
                 data = {"status": "ERROR", "error": str(e)}
