@@ -1390,6 +1390,33 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
+        elif clean_path.startswith("/api/brain"):
+            try:
+                from brain.config import BrainConfig
+                from brain.memory.database import DatabaseManager
+                from brain.reporting.daily_report import build_period_analytics, generate_bengali_daily_report
+                b_cfg = BrainConfig.from_yaml()
+                b_db = DatabaseManager(os.path.join(DIR_PATH, b_cfg.database.path))
+                b_db.init_db()
+                data = {
+                    "status": "ONLINE",
+                    "mode": b_cfg.mode.value,
+                    "read_only": b_cfg.read_only,
+                    "version": b_cfg.version,
+                    "daily": build_period_analytics(b_db, days=1),
+                    "monthly": build_period_analytics(b_db, days=30),
+                    "bengali_daily_report": generate_bengali_daily_report(b_db),
+                }
+            except Exception as e:
+                data = {"status": "ERROR", "error": str(e)}
+            payload = json.dumps(data).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
         return super().do_GET()
 
     def do_POST(self):
