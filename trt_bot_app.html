@@ -250,7 +250,7 @@
         <div class="flex flex-col md:flex-row md:items-center justify-between pb-3 border-b border-slate-800 gap-2">
           <div>
             <h2 class="text-sm font-bold text-white flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
               Binance Universe Breakout & Momentum Radar (146+ Liquid Pairs)
             </h2>
             <p class="text-[11px] text-slate-400">Institutional Multi-Timeframe Scan: Top Gainers, Top Losers, and 4H Consolidation Squeezes</p>
@@ -269,7 +269,7 @@
         <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-cyan-500/30 rounded-xl p-4 shadow-md space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-2.5 border-b border-slate-800 gap-2">
             <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
               <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                 ⚡ Actionable Institutional Setups (Best 2 Auto-Traded + Manual Trade Radar)
               </h3>
@@ -1071,11 +1071,10 @@
         }
       }
 
-      // Render Positions
+      // Render Positions (diffed — zero flicker)
       const posTbody = document.getElementById("live-positions-tbody");
-      posTbody.innerHTML = "";
       if (!data.open_positions || data.open_positions.length === 0) {
-        posTbody.innerHTML = `
+        setHtmlIfChanged(posTbody, `
           <tr>
             <td colspan="10" class="py-6 text-center">
               <div class="flex flex-col items-center justify-center space-y-1">
@@ -1089,9 +1088,9 @@
               </div>
             </td>
           </tr>
-        `;
+        `);
       } else {
-        data.open_positions.forEach(p => {
+        const posRowsHtml = data.open_positions.map(p => {
           const isWin = p.unrealizedPnl >= 0;
           const pnlColor = isWin ? "text-emerald-400" : "text-rose-400";
           const sideColor = p.side === "LONG" ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400";
@@ -1178,9 +1177,7 @@
             tpDisplay = `<span class="text-slate-500 text-[11px]">No TP Order</span>`;
           }
 
-          const tr = document.createElement("tr");
-          tr.className = "hover:bg-slate-800/40 transition";
-          tr.innerHTML = `
+          return `<tr class="hover:bg-slate-800/40 transition">
             <td class="py-3 px-3 font-bold text-white">
               <div class="flex items-center">
                 <span>${p.symbol}</span>
@@ -1208,9 +1205,9 @@
             </td>
             <td class="py-3 px-3 text-slate-400">${liqStr}</td>
             <td class="py-3 px-3">${protectionBadge}</td>
-          `;
-          posTbody.appendChild(tr);
-        });
+          </tr>`;
+        }).join("");
+        setHtmlIfChanged(posTbody, posRowsHtml);
       }
 
       // Render Recent Trades
@@ -1279,22 +1276,21 @@
       const isCapped = data.open_positions && data.open_positions.length >= maxPos;
 
       if (breakoutBadgeContainer) {
-        if (isCapped) {
-          breakoutBadgeContainer.innerHTML = `<span class="badge bg-amber-500/25 text-amber-300 border border-amber-500/50 font-bold animate-pulse">🔒 Auto-Cap (${posCount}/${maxPos} Active) — Manual Entry Ready</span>`;
-        } else {
-          breakoutBadgeContainer.innerHTML = `<span class="badge bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold">🤖 V10 Auto-Trade + Manual Radar (${posCount}/${maxPos})</span>`;
-        }
+        const bHtml = isCapped
+          ? `<span class="badge bg-amber-500/25 text-amber-300 border border-amber-500/50 font-bold">🔒 Auto-Cap (${posCount}/${maxPos} Active) — Manual Entry Ready</span>`
+          : `<span class="badge bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold">🤖 V10 Auto-Trade + Manual Radar (${posCount}/${maxPos})</span>`;
+        setHtmlIfChanged(breakoutBadgeContainer, bHtml);
       }
 
       if (breakoutContainer) {
         const breakouts = data.actionable_breakouts || [];
         if (breakouts.length === 0) {
-          breakoutContainer.innerHTML = `
+          setHtmlIfChanged(breakoutContainer, `
             <div class="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400 space-y-1">
               <div><span class="text-cyan-400 font-bold">⏳ Institutional Radar Active:</span> Currently tracking ${data.total_eligible_universe || 128}+ Binance pairs.</div>
               <div class="text-[11px] text-slate-500">Scanning for A+ (85–100 · 0.75% risk) and A (75–84 · 0.50% risk) setups. Any qualifying setup not auto-executed will appear here for <strong class="text-amber-400">Manual Trading</strong>.</div>
             </div>
-          `;
+          `);
         } else {
           breakoutContainer.innerHTML = "";
           if (isCapped) {
@@ -1433,11 +1429,8 @@
       const squeezesList = document.getElementById("radar-squeezes-list");
 
       if (gainersList && data.gainers) {
-        gainersList.innerHTML = "";
-        data.gainers.slice(0, 6).forEach(g => {
-          const item = document.createElement("div");
-          item.className = "flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-emerald-500/30 transition";
-          item.innerHTML = `
+        const gHtml = data.gainers.slice(0, 6).map(g => `
+          <div class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-emerald-500/30 transition">
             <div>
               <div class="font-bold text-white">${g.symbol}</div>
               <div class="text-[10px] text-slate-400">$${(g.volume_usd/1e6).toFixed(1)}M Vol | $${g.price}</div>
@@ -1445,17 +1438,14 @@
             <div class="text-right">
               <span class="inline-block px-2 py-0.5 rounded font-bold text-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">+${g.change}%</span>
             </div>
-          `;
-          gainersList.appendChild(item);
-        });
+          </div>
+        `).join("");
+        setHtmlIfChanged(gainersList, gHtml);
       }
 
       if (losersList && data.losers) {
-        losersList.innerHTML = "";
-        data.losers.slice(0, 6).forEach(l => {
-          const item = document.createElement("div");
-          item.className = "flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-rose-500/30 transition";
-          item.innerHTML = `
+        const lHtml = data.losers.slice(0, 6).map(l => `
+          <div class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-rose-500/30 transition">
             <div>
               <div class="font-bold text-white">${l.symbol}</div>
               <div class="text-[10px] text-slate-400">$${(l.volume_usd/1e6).toFixed(1)}M Vol | $${l.price}</div>
@@ -1463,17 +1453,14 @@
             <div class="text-right">
               <span class="inline-block px-2 py-0.5 rounded font-bold text-xs bg-rose-500/20 text-rose-400 border border-rose-500/30">${l.change}%</span>
             </div>
-          `;
-          losersList.appendChild(item);
-        });
+          </div>
+        `).join("");
+        setHtmlIfChanged(losersList, lHtml);
       }
 
       if (squeezesList && data.squeezes) {
-        squeezesList.innerHTML = "";
-        data.squeezes.slice(0, 6).forEach(s => {
-          const item = document.createElement("div");
-          item.className = "flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-amber-500/30 transition";
-          item.innerHTML = `
+        const sHtml = data.squeezes.slice(0, 6).map(s => `
+          <div class="flex items-center justify-between p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 hover:border-amber-500/30 transition">
             <div>
               <div class="font-bold text-white flex items-center gap-1.5">
                 ${s.symbol}
@@ -1485,9 +1472,9 @@
               <span class="inline-block px-2 py-0.5 rounded font-bold text-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">${s.box_pct}% Box</span>
               <div class="text-[9px] text-cyan-400 mt-0.5">${s.vol_surge}x Vol</div>
             </div>
-          `;
-          squeezesList.appendChild(item);
-        });
+          </div>
+        `).join("");
+        setHtmlIfChanged(squeezesList, sHtml);
       }
 
       // Render Early Accumulation & Pre-Breakout Detection Table
@@ -1504,11 +1491,10 @@
       }
       if (preboTbody) {
         if (preboList.length === 0) {
-          preboTbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-slate-500">No qualifying Pre-Breakout / Accumulation candidates (&ge; 60 score) in current cycle.</td></tr>`;
+          setHtmlIfChanged(preboTbody, `<tr><td colspan="8" class="py-4 text-center text-slate-500">No qualifying Pre-Breakout / Accumulation candidates (&ge; 60 score) in current cycle.</td></tr>`);
         } else {
-          preboTbody.innerHTML = "";
           const fmtPb = (v) => v >= 10 ? v.toFixed(2) : (v >= 1 ? v.toFixed(4) : v.toFixed(5));
-          preboList.forEach(c => {
+          const pbRowsHtml = preboList.map(c => {
             let stBadge = "bg-slate-800 text-slate-300 border-slate-700";
             if (c.state === "PRE-BREAKOUT") stBadge = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-bold";
             else if (c.state === "ACCUMULATION WATCH") stBadge = "bg-cyan-500/20 text-cyan-300 border-cyan-500/40 font-bold";
@@ -1543,9 +1529,7 @@
               `;
             }
 
-            const tr = document.createElement("tr");
-            tr.className = "hover:bg-slate-800/40 transition";
-            tr.innerHTML = `
+            return `<tr class="hover:bg-slate-800/40 transition">
               <td class="py-2.5 px-3 text-slate-400 font-bold">#${c.rank}</td>
               <td class="py-2.5 px-3 font-bold text-white">
                 <div>${c.symbol}</div>
@@ -1569,9 +1553,9 @@
                 <div class="text-[10px] ${c.btc_independent ? 'text-emerald-300 font-bold' : 'text-slate-300'}">ALT/BTC ${c.alt_btc_outperf_pct >= 0 ? '+' : ''}${c.alt_btc_outperf_pct}% ${c.btc_independent ? '⚡ INDEPENDENT' : ''}</div>
                 <div class="flex flex-wrap gap-1 mt-1">${flagsHtml}</div>
               </td>
-            `;
-            preboTbody.appendChild(tr);
-          });
+            </tr>`;
+          }).join("");
+          setHtmlIfChanged(preboTbody, pbRowsHtml);
         }
       }
 
