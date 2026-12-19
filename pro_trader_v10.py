@@ -22,12 +22,14 @@ from v10_risk import SignalFusionCoordinator, PortfolioRiskManager
 from v10_analytics import AuditLogger
 from v10_prebreakout import PreBreakoutDetector
 from v10_engine3_swing import SwingTrendEngine
+from brain.events import BrainEventType
+from brain.observer_bridge import V10BrainObserverBridge
 
 
 class ProTraderV10Bot:
     """Institutional Multi-Engine Trading Bot (V10)."""
 
-    def __init__(self, client: BinanceV10Client, max_open_positions: int = 5):
+    def __init__(self, client: BinanceV10Client, max_open_positions: int = 5, enable_brain: bool = True):
         self.client = client
         self.regime_detector = MarketRegimeDetector()
         self.engine1 = SMCPullbackEngine(client)
@@ -38,6 +40,7 @@ class ProTraderV10Bot:
         self.risk_mgr = PortfolioRiskManager(max_open_positions=max_open_positions)
         self.audit = AuditLogger()
         self.dir_path = os.path.dirname(os.path.abspath(__file__))
+        self.brain = V10BrainObserverBridge() if enable_brain else None
 
     def _load_runtime_config(self) -> Dict:
         defaults = {"risk_pct": 0.75, "leverage": 5, "margin_type": "CROSSED", "kill_switch": False}
@@ -101,6 +104,20 @@ class ProTraderV10Bot:
                 tp2_res = self.client.place_take_profit_limit(sig.symbol, close_side, tp2_qty, sig.tp2_price, tag="tp2")
 
             self.fusion.mark_executed(sig.signal_id)
+            if self.brain:
+                self.brain.on_trade_executed(
+                    sig=sig,
+                    equity=equity,
+                    risk_pct=risk_pct,
+                    risk_usd=risk_usd,
+                    qty=qty,
+                    cfg=cfg,
+                    entry_res=entry_res,
+                    sl_res=sl_res,
+                    tp1_res=tp1_res,
+                    tp2_res=tp2_res,
+                    execution_mode="TESTNET" if self.client.testnet else "LIVE",
+                )
             self.audit.log_event("TRADE_EXECUTED", {
                 "signal_id": sig.signal_id,
                 "symbol": sig.symbol,
@@ -159,6 +176,8 @@ class ProTraderV10Bot:
                     emergency_sl = round(entry * (0.988 if side == "LONG" else 1.012), price_prec)
                     self.client.place_stop_loss_algo(sym, close_side, abs(amt), emergency_sl)
                     self.audit.log_event("SL_RESTORED", {"symbol": sym, "sl": emergency_sl})
+                    if self.brain:
+                        self.brain.on_sl_modified(sym, BrainEventType.SL_ORDER_CREATED, None, emergency_sl, 0.0)
                     print(f"   [V10 RECONCILE] Restored missing SL for {sym} at ${emergency_sl}")
                     continue
 
@@ -195,6 +214,9 @@ class ProTraderV10Bot:
                     if existing_sl and existing_sl.get("algoId"):
                         self.client.cancel_algo_order(existing_sl["algoId"])
                     self.client.place_stop_loss_algo(sym, close_side, abs(amt), target_sl)
+                    if self.brain:
+                        ev_t = BrainEventType.BREAKEVEN_ACTIVATED if profit_pct < 1.50 else BrainEventType.STOP_LOSS_MODIFIED
+                        self.brain.on_sl_modified(sym, ev_t, current_sl, target_sl, profit_pct)
                     print(f"   [V10 SL SHIFT] {sym} {side}: ${current_sl} -> ${target_sl} (Profit {profit_pct:+.2f}%)")
             except Exception as e:
                 print(f"   [V10 SL MANAGE ERROR] {p.get('symbol')}: {e}")
@@ -299,6 +321,9 @@ class ProTraderV10Bot:
         open_pos = self.client.get_open_positions()
         open_symbols = {p["symbol"] for p in open_pos}
 
+        if self.brain:
+            self.brain.on_cycle_start(open_pos, self.client, execution_mode="TESTNET" if self.client.testnet else "LIVE")
+
         # 0. Active position reconciliation & trailing
         if open_pos:
             self.manage_active_positions(open_pos)
@@ -331,6 +356,19 @@ class ProTraderV10Bot:
         approved, rejected = self.fusion.fuse(all_candidates, open_symbols)
         if rejected:
             self.audit.log_event("SIGNALS_REJECTED", {"count": len(rejected), "items": rejected[:10]})
+
+        if self.brain and all_candidates:
+            self.brain.on_signals_evaluated(
+                all_candidates=all_candidates,
+                approved=approved,
+                rejected=rejected,
+                regime=regime,
+                equity=equity,
+                open_count=len(open_pos),
+                client=self.client,
+                cfg=cfg,
+                execution_mode="TESTNET" if self.client.testnet else "LIVE",
+            )
 
         # 4. Portfolio Risk Approval & Execution (Auto-trade perfect setups)
         executed_symbols = set()

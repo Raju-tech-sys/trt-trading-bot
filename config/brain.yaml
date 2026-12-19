@@ -1,0 +1,55 @@
+brain:
+  name: "T.R Technology AI Brain"
+  version: "1.0.0"
+  enabled: true
+  mode: "OBSERVER"
+  read_only: true
+
+database:
+  engine: "sqlite"
+  path: "database/tr_brain.db"
+  save_all_signals: true
+  save_rejected_signals: true
+  save_order_events: true
+
+intelligence:
+  market_snapshot: true
+  feature_engineering: true
+  trade_autopsy: true
+  mistake_detection: true
+  mfe_mae_tracking: true
+  post_exit_tracking: true
+  post_exit_minutes: 180
+  pattern_analysis: true
+
+machine_learning:
+  enabled: false
+  training_enabled: false
+  prediction_enabled: false
+  baseline: "logistic_regression"
+  candidate: "xgboost"
+  live_filtering: false
+
+learning:
+  automatic_retraining: false
+  automatic_deployment: false
+  automatic_rule_changes: false
+  challenger_models: true
+  human_approval_required: true
+
+safety:
+  direct_exchange_access: false
+  can_open_position: false
+  can_close_position: false
+  can_modify_stop_loss: false
+  can_modify_take_profit: false
+  can_increase_leverage: false
+  can_increase_risk: false
+  can_override_risk_engine: false
+
+reporting:
+  dashboard: true
+  daily_report: true
+  weekly_report: true
+  telegram: false
+  chatgpt: false
