@@ -128,3 +128,20 @@ def test_v10_observer_bridge_records_full_lifecycle(tmp_path):
             assert len(s.execute(select(DetectedMistakeRecord)).scalars().all()) >= 1
     finally:
         bridge.stop()
+
+
+def test_sync_binance_trades_populates_reports(tmp_path):
+    db_path = str(tmp_path / "sync.db")
+    bridge = V10BrainObserverBridge(db_path=db_path)
+    try:
+        user_trades = [
+            {"id": 1, "symbol": "BTCUSDT", "side": "BUY", "qty": "0.05", "price": "44000", "realizedPnl": "0", "commission": "0.5", "time": 1797400000000},
+            {"id": 2, "symbol": "BTCUSDT", "side": "SELL", "qty": "0.05", "price": "44600", "realizedPnl": "30.0", "commission": "0.5", "maker": True, "time": 1797403600000},
+        ]
+        open_pos = [{"symbol": "ETHUSDT", "positionAmt": "0.5", "entryPrice": "2500", "leverage": "5"}]
+        synced = bridge.sync_binance_trades(user_trades, open_pos, execution_mode="TESTNET")
+        assert synced == 2
+        # Idempotent second run
+        assert bridge.sync_binance_trades(user_trades, open_pos, execution_mode="TESTNET") == 0
+    finally:
+        bridge.stop()

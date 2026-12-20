@@ -102,7 +102,7 @@ class V10BrainObserverBridge:
 
             self._prev_open_symbols = current_syms
         except Exception as exc:
-            logger.debug("Observer on_cycle_start error: %s", exc)
+            logger.warning("Observer on_cycle_start error: %s", exc)
 
     def on_signals_evaluated(
         self,
@@ -168,7 +168,7 @@ class V10BrainObserverBridge:
                     payload={"score": sig.quality_score, "engine": sig.engine},
                 ))
         except Exception as exc:
-            logger.debug("Observer on_signals_evaluated error: %s", exc)
+            logger.warning("Observer on_signals_evaluated error: %s", exc)
 
     def on_trade_executed(
         self,
@@ -253,7 +253,7 @@ class V10BrainObserverBridge:
                 atr_at_entry=snap.atr14 if snap else None,
             )
         except Exception as exc:
-            logger.debug("Observer on_trade_executed error: %s", exc)
+            logger.warning("Observer on_trade_executed error: %s", exc)
 
     def on_sl_modified(self, symbol: str, event_type: BrainEventType, old_sl: Optional[float], new_sl: float, profit_pct: float = 0.0) -> None:
         if not self.enabled:
@@ -307,3 +307,172 @@ class V10BrainObserverBridge:
             features=self._features.get(t.get("signal_id", "")),
             excursion=exc_dict,
         )
+
+    def sync_binance_trades(self, user_trades: List[Dict[str, Any]], open_positions: List[Dict[str, Any]], execution_mode: str = "TESTNET") -> int:
+        """
+        Idempotently backfill recent Binance Futures userTrades & open positions into
+        Brain DB so reports, autopsies, and mistake intelligence are immediately populated.
+        """
+        if not self.enabled:
+            return 0
+        synced = 0
+        try:
+            # 1. Track any currently open positions not yet in _active_trades
+            for p in (open_positions or []):
+                amt = float(p.get("positionAmt", 0) or 0)
+                if amt == 0:
+                    continue
+                sym = p.get("symbol", "")
+                if not sym or sym in self._active_trades:
+                    continue
+                side = "LONG" if amt > 0 else "SHORT"
+                entry = float(p.get("entryPrice", 0) or 0)
+                if entry <= 0:
+                    continue
+                now_utc = datetime.now(timezone.utc)
+                sig_id = f"SYNC_OPEN_{sym}_{int(entry * 10000)}"
+                tr_id = f"TR-SYNC-{sym}-{int(entry * 10000)}"
+                sl_est = round(entry * (0.988 if side == "LONG" else 1.012), 6)
+
+                self.repo.save_signal({
+                    "signal_id": sig_id,
+                    "symbol": sym,
+                    "module": "V10_LIVE_SYNC",
+                    "engine": "V10_LIVE_SYNC",
+                    "direction": side,
+                    "timeframe": "15m",
+                    "entry_price": entry,
+                    "sl_price": sl_est,
+                    "quality_score": 80.0,
+                    "accepted": True,
+                    "strategy_version": "V10",
+                    "config_hash": "sync",
+                    "execution_mode": execution_mode,
+                    "timestamp_utc": now_utc,
+                })
+                trade_data = {
+                    "trade_id": tr_id,
+                    "signal_id": sig_id,
+                    "symbol": sym,
+                    "module": "V10_LIVE_SYNC",
+                    "direction": side,
+                    "execution_mode": execution_mode,
+                    "strategy_version": "V10",
+                    "config_hash": "sync",
+                    "status": "OPEN",
+                    "expected_entry_price": entry,
+                    "actual_entry_price": entry,
+                    "initial_sl_price": sl_est,
+                    "current_sl_price": sl_est,
+                    "initial_qty": abs(amt),
+                    "remaining_qty": abs(amt),
+                    "leverage": int(p.get("leverage", 5) or 5),
+                    "risk_usd": round(abs(amt) * abs(entry - sl_est), 2),
+                    "opened_at_utc": now_utc,
+                }
+                if self.repo.save_trade(trade_data):
+                    synced += 1
+                self._active_trades[sym] = trade_data
+                self._prev_open_symbols.add(sym)
+
+            # 2. Backfill closed fills from Binance userTrades (last 7d)
+            if isinstance(user_trades, list):
+                entry_map: Dict[str, Dict[str, Any]] = {}
+                for t in user_trades:
+                    sym = t.get("symbol", "")
+                    side = t.get("side", "")
+                    qty = float(t.get("qty", 0) or 0)
+                    price = float(t.get("price", 0) or 0)
+                    rpnl = float(t.get("realizedPnl", 0) or 0)
+                    fee = float(t.get("commission", 0) or 0)
+                    ts_ms = int(t.get("time", 0) or 0)
+                    tid = t.get("id")
+                    if not sym or not tid:
+                        continue
+                    t_utc = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc) if ts_ms else datetime.now(timezone.utc)
+
+                    if rpnl == 0:
+                        entry_map[sym] = {"price": price, "qty": qty, "side": side, "fee": fee, "time": t_utc}
+                        continue
+
+                    ent = entry_map.get(sym, {})
+                    ent_p = float(ent.get("price") or price)
+                    ent_t = ent.get("time") or t_utc
+                    ent_fee = float(ent.get("fee") or 0.0)
+                    total_fee = fee + ent_fee
+                    net_pnl = rpnl - total_fee
+                    direction = "LONG" if side == "SELL" else "SHORT"
+                    sl_est = round(ent_p * (0.988 if direction == "LONG" else 1.012), 6)
+                    risk_usd = max(1.0, abs(ent_p - sl_est) * qty)
+                    net_r = round(net_pnl / risk_usd, 3)
+
+                    is_maker = bool(t.get("maker", False))
+                    if rpnl < 0:
+                        exit_reason = ExitReason.INITIAL_SL.value
+                    elif is_maker:
+                        exit_reason = ExitReason.TP1.value
+                    else:
+                        exit_reason = ExitReason.BREAKEVEN_SL.value if abs(net_pnl) < 1.0 else ExitReason.TP1.value
+
+                    sig_id = f"BINANCE_HIST_{sym}_{tid}"
+                    tr_id = f"TR-HIST-{sym}-{tid}"
+                    self.repo.save_signal({
+                        "signal_id": sig_id,
+                        "symbol": sym,
+                        "module": "BINANCE_HISTORY",
+                        "engine": "V10",
+                        "direction": direction,
+                        "timeframe": "15m",
+                        "entry_price": ent_p,
+                        "sl_price": sl_est,
+                        "accepted": True,
+                        "strategy_version": "V10",
+                        "config_hash": "hist",
+                        "execution_mode": execution_mode,
+                        "timestamp_utc": ent_t,
+                    })
+                    inserted = self.repo.save_trade({
+                        "trade_id": tr_id,
+                        "signal_id": sig_id,
+                        "symbol": sym,
+                        "module": "BINANCE_HISTORY",
+                        "direction": direction,
+                        "execution_mode": execution_mode,
+                        "strategy_version": "V10",
+                        "config_hash": "hist",
+                        "status": "CLOSED",
+                        "expected_entry_price": ent_p,
+                        "actual_entry_price": ent_p,
+                        "initial_sl_price": sl_est,
+                        "current_sl_price": sl_est,
+                        "initial_qty": qty,
+                        "remaining_qty": 0.0,
+                        "leverage": 5,
+                        "risk_usd": round(risk_usd, 2),
+                        "avg_exit_price": price,
+                        "exit_reason": exit_reason,
+                        "gross_pnl": round(rpnl, 4),
+                        "total_fees": round(total_fee, 4),
+                        "funding_pnl": 0.0,
+                        "net_pnl": round(net_pnl, 4),
+                        "net_result_r": net_r,
+                        "opened_at_utc": ent_t,
+                        "closed_at_utc": t_utc,
+                    })
+                    if inserted:
+                        synced += 1
+                        self.mistake_detector.analyze(
+                            {
+                                "trade_id": tr_id,
+                                "direction": direction,
+                                "expected_entry_price": ent_p,
+                                "actual_entry_price": ent_p,
+                                "exit_reason": exit_reason,
+                                "net_pnl": net_pnl,
+                            },
+                            events=[],
+                            fills=[{"fill_role": "TP1"}] if exit_reason == ExitReason.TP1.value else [],
+                        )
+        except Exception as exc:
+            logger.warning("Observer sync_binance_trades error: %s", exc)
+        return synced

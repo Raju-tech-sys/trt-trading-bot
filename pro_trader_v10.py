@@ -452,6 +452,20 @@ class ProTraderV10Bot:
         # 5. Pre-Breakout & Early Accumulation Scan (Discovery Only — Spot + Futures)
         prebo_res = self.prebreakout.scan(regime, btc_1h)
 
+        # Observe squeeze/radar watch setups when no main engine triggered
+        if self.brain and not all_candidates and manual_radar:
+            self.brain.on_signals_evaluated(
+                all_candidates=manual_radar,
+                approved=[],
+                rejected=[{"signal_id": s.signal_id, "reason": "RADAR_WATCH_ONLY"} for s in manual_radar],
+                regime=regime,
+                equity=equity,
+                open_count=len(open_pos),
+                client=self.client,
+                cfg=cfg,
+                execution_mode="TESTNET" if self.client.testnet else "LIVE",
+            )
+
         # 6. Export live_status.json & free memory
         self._export_live_status(equity, open_pos, scan_res, regime, manual_radar, rejected, pre_breakout=prebo_res)
         gc.collect()

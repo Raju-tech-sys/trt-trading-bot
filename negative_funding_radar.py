@@ -88,6 +88,9 @@ class NegativeFundingRadar:
         for base in (self.MAINNET_FAPI, self.TESTNET_FAPI):
             try:
                 r_prem = self._session.get(f"{base}/fapi/v1/premiumIndex", timeout=6)
+                if r_prem.status_code in (418, 429):
+                    self.scan_interval = min(60.0, max(30.0, self.scan_interval * 2.0))
+                    continue
                 prem_data = r_prem.json()
                 if not isinstance(prem_data, list):
                     continue

@@ -44,7 +44,7 @@ SESSION.headers.update({"User-Agent": "TRT-Web-Server-v8.0"})
 if BINANCE_PROXY:
     SESSION.proxies = {"http": BINANCE_PROXY, "https": BINANCE_PROXY}
 
-NEG_FUNDING_RADAR = NegativeFundingRadar(scan_interval=5.0, proxy=BINANCE_PROXY)
+NEG_FUNDING_RADAR = NegativeFundingRadar(scan_interval=15.0, proxy=BINANCE_PROXY)
 
 def _binance_signed_get(path: str, params: dict = None) -> dict:
     """Signed GET to Binance Futures Testnet."""
@@ -676,12 +676,16 @@ LAST_KNOWN_STATUS = {
 def fetch_live_binance_state() -> dict:
     global LAST_KNOWN_STATUS
     try:
-        # 1. Balance
+        # 1. Balance (guard against Binance error dict/rate-limit responses)
         bal_res = SESSION.get(f"{BASE_URL}/fapi/v2/balance?" + sign({}), headers={"X-MBX-APIKEY": API_KEY}, timeout=4).json()
-        usdt = next((b for b in bal_res if b.get("asset") == "USDT"), {"balance": 5000, "availableBalance": 5000})
+        if not isinstance(bal_res, list):
+            raise RuntimeError(f"Binance balance non-list response: {str(bal_res)[:120]}")
+        usdt = next((b for b in bal_res if isinstance(b, dict) and b.get("asset") == "USDT"), {"balance": 5000, "availableBalance": 5000})
 
         # 2. Positions & Guaranteed Stop-Loss Orders
         pos_res = SESSION.get(f"{BASE_URL}/fapi/v2/positionRisk?" + sign({}), headers={"X-MBX-APIKEY": API_KEY}, timeout=4).json()
+        if not isinstance(pos_res, list):
+            raise RuntimeError(f"Binance positionRisk non-list response: {str(pos_res)[:120]}")
         
         algo_res = []
         try:
@@ -959,17 +963,22 @@ def fetch_live_binance_state() -> dict:
             "status": "ERROR",
             "error": str(e),
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
-            "balance": 4957.23,
-            "available": 471.44,
+            "balance": LAST_KNOWN_STATUS.get("balance", 0.0),
+            "available": 0.0,
             "total_unrealized_pnl": 0.0,
             "open_positions": [],
             "recent_trades": [],
-            "screened_tokens": {}
+            "screened_tokens": LAST_KNOWN_STATUS.get("screened", {}),
+            "gainers": LAST_KNOWN_STATUS.get("gainers", []),
+            "losers": LAST_KNOWN_STATUS.get("losers", []),
+            "squeezes": LAST_KNOWN_STATUS.get("squeezes", []),
+            "actionable_breakouts": LAST_KNOWN_STATUS.get("actionable_breakouts", []),
+            "pre_breakout": LAST_KNOWN_STATUS.get("pre_breakout", {}),
         }
 
 
 # ═══════════════════════════════════════════════════════════════
-#  HTTP REQUEST HANDLER
+#  CACHED LIVE STATE (NEVER OVERWRITE GOOD CACHE WITH ERROR)
 # ═══════════════════════════════════════════════════════════════
 _CACHE_LOCK = threading.Lock()
 _LAST_STATE_TIME = 0.0
@@ -979,11 +988,18 @@ def get_live_binance_state_cached() -> dict:
     global _LAST_STATE_TIME, _CACHED_STATE
     now = time.time()
     with _CACHE_LOCK:
-        if _CACHED_STATE and (now - _LAST_STATE_TIME < 1.5):
+        if _CACHED_STATE and _CACHED_STATE.get("status") == "ONLINE" and (now - _LAST_STATE_TIME < 4.0):
             return _CACHED_STATE
     
     fresh = fetch_live_binance_state()
     with _CACHE_LOCK:
+        if fresh.get("status") == "ONLINE":
+            _CACHED_STATE = fresh
+            _LAST_STATE_TIME = now
+            return fresh
+        if _CACHED_STATE and _CACHED_STATE.get("status") == "ONLINE":
+            # Keep last known good positions/radar data instead of flashing empty error state
+            return {**_CACHED_STATE, "stale_warning": fresh.get("error")}
         _CACHED_STATE = fresh
         _LAST_STATE_TIME = now
     return fresh
@@ -1410,6 +1426,25 @@ class RealTimeRequestHandler(SimpleHTTPRequestHandler):
                 b_cfg = BrainConfig.from_yaml()
                 b_db = DatabaseManager(os.path.join(DIR_PATH, b_cfg.database.path))
                 b_db.init_db()
+
+                # Auto-sync Binance recent trades & open positions if Brain DB is empty
+                daily_pre = build_period_analytics(b_db, days=1)
+                monthly_pre = build_period_analytics(b_db, days=30)
+                if monthly_pre.get("trades_closed", 0) == 0:
+                    try:
+                        from brain.observer_bridge import V10BrainObserverBridge
+                        seven_days_ago = int((time.time() - 7 * 86400) * 1000)
+                        tr_res = SESSION.get(f"{BASE_URL}/fapi/v1/userTrades?" + sign({"startTime": seven_days_ago, "limit": 500}), headers={"X-MBX-APIKEY": API_KEY}, timeout=5).json()
+                        pos_r = SESSION.get(f"{BASE_URL}/fapi/v2/positionRisk?" + sign({}), headers={"X-MBX-APIKEY": API_KEY}, timeout=4).json()
+                        bridge_sync = V10BrainObserverBridge(db_path=os.path.join(DIR_PATH, b_cfg.database.path))
+                        bridge_sync.sync_binance_trades(
+                            tr_res if isinstance(tr_res, list) else [],
+                            pos_r if isinstance(pos_r, list) else [],
+                            execution_mode="TESTNET" if USE_TESTNET else "LIVE",
+                        )
+                        bridge_sync.stop()
+                    except Exception:
+                        pass
 
                 with b_db.session_scope() as s:
                     sigs = list(s.execute(select(SignalRecord).order_by(SignalRecord.timestamp_utc.desc()).limit(15)).scalars().all())

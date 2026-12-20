@@ -1640,6 +1640,16 @@
         const res = await fetch(endpoint);
         if (res.ok) {
           const liveData = await res.json();
+          if (liveData.status === "ERROR") {
+            if (LAST_CONN_STATE !== "WARN") {
+              LAST_CONN_STATE = "WARN";
+              document.getElementById("connection-badge").innerHTML = `
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span class="font-bold text-amber-400">BINANCE SYNC RETRYING...</span>
+              `;
+            }
+            return;
+          }
           const sigObj = Object.assign({}, liveData, { timestamp: "" });
           const jsonKey = JSON.stringify(sigObj);
           if (jsonKey !== LAST_LIVE_JSON) {
