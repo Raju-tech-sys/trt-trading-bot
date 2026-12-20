@@ -70,11 +70,7 @@ class BrainEventQueue:
 
     def flush(self, timeout: float = 2.0) -> None:
         """Drain currently queued items (useful for unit tests)."""
-        import time
-
-        deadline = time.monotonic() + timeout
-        while not self._queue.empty() and time.monotonic() < deadline:
-            time.sleep(0.01)
+        self._queue.join()
 
     def _run(self) -> None:
         while not self._stop_event.is_set() or not self._queue.empty():
